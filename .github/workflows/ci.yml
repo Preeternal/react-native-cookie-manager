@@ -22,7 +22,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
@@ -41,7 +41,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
@@ -57,7 +57,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
@@ -72,7 +72,7 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
@@ -144,7 +144,7 @@ jobs:
 
       - name: Upload Expo prebuild diagnostics
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: expo-prebuild-diagnostics
           if-no-files-found: warn
@@ -166,13 +166,13 @@ jobs:
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
 
       - name: Cache turborepo for Android
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.TURBO_CACHE_DIR }}
           key: ${{ runner.os }}-turborepo-android-${{ hashFiles('yarn.lock') }}
@@ -188,7 +188,7 @@ jobs:
           fi
 
       - name: Install JDK
-        uses: actions/setup-java@c5195efecf7bdfc987ee8bae7a71cb8b11521c00 # v4.7.1
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
         with:
           distribution: 'zulu'
           java-version: '17'
@@ -198,7 +198,7 @@ jobs:
           /bin/bash -c "yes | $ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager --licenses > /dev/null"
 
       - name: Cache Gradle
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.gradle/wrapper
@@ -222,20 +222,21 @@ jobs:
     runs-on: macos-latest
 
     env:
-      XCODE_VERSION: 26
+      XCODE_VERSION: latest-stable
       TURBO_CACHE_DIR: .turbo/ios
+      RCT_REMOVE_LEGACY_ARCH: 1
       RCT_USE_RN_DEP: 1
       RCT_USE_PREBUILT_RNCORE: 1
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
 
       - name: Cache turborepo for iOS
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.TURBO_CACHE_DIR }}
           key: ${{ runner.os }}-turborepo-ios-${{ hashFiles('yarn.lock') }}
@@ -251,7 +252,7 @@ jobs:
           fi
 
       - name: Use appropriate Xcode version
-        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: ${{ env.XCODE_VERSION }}
 
@@ -285,7 +286,7 @@ jobs:
             test
 
       - name: Install cocoapods
-        if: env.turbo_cache_hit != 1 && steps.cocoapods-cache.outputs.cache-hit != 'true'
+        if: env.turbo_cache_hit != 1
         run: |
           cd example
           bundle install
@@ -306,43 +307,70 @@ jobs:
 
       - name: Upload iOS build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-build-log
           if-no-files-found: warn
           path: ${{ runner.temp }}/ios-build.log
 
-  build-ios-spm-rn87:
+  build-ios-spm:
     runs-on: macos-latest
 
     env:
       XCODE_VERSION: latest-stable
+      RCT_REMOVE_LEGACY_ARCH: 1
+      RCT_USE_RN_DEP: 1
+      RCT_USE_PREBUILT_RNCORE: 1
 
     steps:
       - name: Checkout
-        uses: actions/checkout@08c6903cd8c0fde910a37f88322edcfb5dd907a8 # v5.0.0
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup
         uses: ./.github/actions/setup
 
       - name: Use appropriate Xcode version
-        uses: maxim-lobanov/setup-xcode@60606e260d2fc5762a71e64e74b2174e8ea3c8bd # v1.6.0
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: ${{ env.XCODE_VERSION }}
 
       - name: Cache React Native SwiftPM artifacts
-        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/ReactNative/spm-artifacts
-          key: ${{ runner.os }}-react-native-spm-${{ hashFiles('example-spm/package.json') }}
+          key: ${{ runner.os }}-react-native-spm-${{ hashFiles('example/package.json', 'Package.swift', 'yarn.lock', '.yarn/patches/**') }}
           restore-keys: |
             ${{ runner.os }}-react-native-spm-
 
-      - name: Build RN 0.87 SwiftPM example for iOS
+      - name: Install CocoaPods before SwiftPM conversion
+        run: |
+          cd example
+          bundle install
+          bundle exec pod repo update --verbose
+          bundle exec pod install --project-directory=ios
+
+      - name: Set up SwiftPM
+        run: |
+          cd example
+          bundle exec pod deintegrate ios/CookieManagerExample.xcodeproj
+          npx react-native spm add --yes
+
+      - name: Build example for iOS with SwiftPM
         run: |
           set -euo pipefail
           IOS_BUILD_LOG="$RUNNER_TEMP/ios-spm-build.log"
-          if ! yarn example:spm build:ios 2>&1 | tee "$IOS_BUILD_LOG"; then
+          if ! xcodebuild \
+            -project example/ios/CookieManagerExample.xcodeproj \
+            -scheme CookieManagerExample \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath example/ios/build/DerivedData \
+            COMPILER_INDEX_STORE_ENABLE=NO \
+            DISABLE_MANUAL_TARGET_ORDER_BUILD_WARNING=YES \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            build 2>&1 | tee "$IOS_BUILD_LOG"; then
             echo "::group::First iOS SwiftPM errors"
             grep -nE " error: |fatal error:|Command PhaseScriptExecution failed|No such file|cannot find type " \
               "$IOS_BUILD_LOG" | head -n 80 || true
@@ -350,10 +378,17 @@ jobs:
             exit 1
           fi
 
+      - name: Verify SwiftPM integration
+        run: |
+          test -f example/ios/CookieManagerExample.xcodeproj/.spm-injected.json
+          test -f example/ios/ReactNativeSPM/ReactNativeSPM.xcconfig
+          test -f example/ios/ReactNativeSPM/Scripts/sync-autolinking.sh
+          test -f example/ios/ReactNativeSPM/Scripts/embed-flavored-frameworks.sh
+
       - name: Upload iOS SwiftPM build log
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-spm-rn87-build-log
+          name: ios-spm-build-log
           if-no-files-found: warn
           path: ${{ runner.temp }}/ios-spm-build.log

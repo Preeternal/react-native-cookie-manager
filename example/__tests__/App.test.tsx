@@ -1,7 +1,3 @@
-/**
- * @format
- */
-
 import { expect, jest, test } from '@jest/globals';
 import ReactTestRenderer from 'react-test-renderer';
 import CookieManager, {
@@ -26,7 +22,7 @@ jest.mock('@preeternal/react-native-cookie-manager', () => ({
   },
 }));
 
-test('renders correctly', async () => {
+test('subscribes once, refreshes the affected stores and unsubscribes on unmount', async () => {
   let renderer!: ReturnType<typeof ReactTestRenderer.create>;
   const addCookieChangeListener = jest.mocked(
     CookieManager.addCookieChangeListener
@@ -39,13 +35,14 @@ test('renders correctly', async () => {
   expect(addCookieChangeListener).toHaveBeenCalledTimes(1);
   const listener = addCookieChangeListener.mock.calls[0]?.[0] as
     CookieChangeListener | undefined;
+  expect(listener).toBeDefined();
   const get = jest.mocked(CookieManager.get);
   const getAll = jest.mocked(CookieManager.getAll);
   get.mockClear();
   getAll.mockClear();
 
   await ReactTestRenderer.act(async () => {
-    listener?.({ iosCookieStore: 'webKit' });
+    listener!({ iosCookieStore: 'webKit' });
     await Promise.resolve();
   });
 
@@ -54,13 +51,15 @@ test('renders correctly', async () => {
   });
   expect(getAll).toHaveBeenCalledWith({ iosCookieStore: 'foundation' });
   expect(getAll).toHaveBeenCalledWith({ iosCookieStore: 'webKit' });
+  expect(addCookieChangeListener).toHaveBeenCalledTimes(1);
 
   const subscription = addCookieChangeListener.mock.results[0]?.value as
     { remove: () => void } | undefined;
+  expect(subscription).toBeDefined();
 
   await ReactTestRenderer.act(() => {
     renderer.unmount();
   });
 
-  expect(subscription?.remove).toHaveBeenCalledTimes(1);
+  expect(subscription!.remove).toHaveBeenCalledTimes(1);
 });

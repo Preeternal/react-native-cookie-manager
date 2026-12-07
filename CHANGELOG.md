@@ -2,6 +2,23 @@
 
 ---
 
+## v7.0.1 (Unreleased) — AGP 9 & React Native 0.88.1
+
+### Android / AGP
+
+- Removed hard-coded AGP and Kotlin Gradle Plugin pins from the library.
+- Enabled the modern Android DSL and built-in Kotlin in the example while preserving the AGP 8 fallback.
+- Updated the example to AGP `9.2.1` and Gradle `9.4.1`.
+
+### Template & example
+
+- Updated to the latest React Native library template with React Native `0.88.1`, React `19.3.0`, and refreshed dependencies.
+- Migrated the iOS example to the React Native 0.88 scene delegate layout.
+- Replaced the separate SwiftPM example with one example supporting both CocoaPods and Swift Package Manager.
+- Updated CI to build the same example through both CocoaPods and Swift Package Manager.
+
+---
+
 ## v7.0.0: New Architecture, SwiftPM, and iOS cookie-store events
 
 v7 requires the React Native New Architecture. It also adds Swift Package Manager support, iOS cookie change events, safer structured writes, named iOS store options, and stable error codes.

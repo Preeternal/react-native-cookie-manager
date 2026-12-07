@@ -1,7 +1,8 @@
-# CocoaPods example
+# Cookie Manager Example App
 
-This React Native 0.86 app exercises the local workspace package through its
-CocoaPods integration. It is also the Android example app.
+This React Native 0.88.1 app exercises the local workspace package on Android
+and iOS. The same iOS example supports both CocoaPods and React Native's
+experimental Swift Package Manager integration.
 
 ## Run it
 
@@ -20,7 +21,59 @@ bundle exec pod install --project-directory=ios
 cd ..
 ```
 
-Start Metro, then run the required platform in another terminal:
+### Swift Package Manager
+
+The same example supports both CocoaPods and React Native 0.88.1's experimental
+Swift Package Manager integration. Run the `yarn example ...` commands below
+from the repository root, after installing the dependencies described above.
+
+Switch the example from CocoaPods to SwiftPM:
+
+```sh
+yarn example spm:setup
+```
+
+This script runs `bundle exec pod deintegrate` followed by
+`npx react-native spm add --yes` from `example/ios`; it does not install Pods.
+The Podfile is preserved so you can switch back. Do not run `pod install` or
+`yarn example ios` while the example uses SwiftPM.
+
+Build or run the SwiftPM variant:
+
+```sh
+yarn example build:ios:spm
+yarn example run:ios:spm
+```
+
+Both commands refresh the integration before building the `.xcodeproj`. To
+refresh it separately after changing React Native or native dependencies:
+
+```sh
+yarn example spm:update
+```
+
+To return to CocoaPods, run from the repository root:
+
+```sh
+cd example/ios
+npx react-native spm deinit
+bundle exec pod install
+cd ../..
+yarn example ios
+```
+
+CocoaPods uses the `.xcworkspace`; SwiftPM uses the `.xcodeproj` directly.
+Keep Metro running with `yarn example start`.
+
+This repository keeps CocoaPods as the default. Keep a local SwiftPM conversion
+out of commits unless intentionally changing that default. Apps that adopt
+SwiftPM permanently should commit the migrated project, `.spm-injected.json`
+and `ReactNativeSPM/` as described in the
+[library installation guide](../README.md#swift-package-manager-react-native-088).
+Only the packages under `ios/build/` are disposable build artifacts.
+
+For CocoaPods on iOS or for Android, start Metro, then run the required platform
+in another terminal:
 
 ```sh
 yarn example start

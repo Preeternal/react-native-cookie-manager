@@ -1,39 +1,32 @@
-buildscript {
-  ext.CookieManagerConfig = [
-    kotlinVersion: "2.0.21",
-    minSdkVersion: 24,
-    compileSdkVersion: 36,
-    targetSdkVersion: 36,
-    webkitVersion: "1.16.0"
-  ]
+ext.CookieManagerConfig = [
+  minSdkVersion: 24,
+  compileSdkVersion: 36,
+  webkitVersion: "1.16.0"
+]
 
-  ext.getExtOrDefault = { prop ->
-    if (rootProject.ext.has(prop)) {
-      return rootProject.ext.get(prop)
-    }
-
-    return CookieManagerConfig[prop]
+ext.getExtOrDefault = { prop ->
+  if (rootProject.ext.has(prop)) {
+    return rootProject.ext.get(prop)
   }
 
-  repositories {
-    google()
-    mavenCentral()
-  }
-
-  dependencies {
-    classpath "com.android.tools.build:gradle:8.7.2"
-    // noinspection DifferentKotlinGradleVersion
-    classpath "org.jetbrains.kotlin:kotlin-gradle-plugin:${getExtOrDefault('kotlinVersion')}"
-  }
+  return CookieManagerConfig[prop]
 }
 
 
 apply plugin: "com.android.library"
-// AGP 9 ships built-in Kotlin support and registers the `kotlin` extension
-// itself. Applying the Kotlin plugin on top of it fails configuration with
-// "Cannot add extension with name 'kotlin'". Only apply it when nothing has
-// registered that extension yet.
-if (project.extensions.findByName('kotlin') == null) {
+// AGP 9 compiles Kotlin itself by default. AGP 8 and consumers that explicitly
+// opt out still need the legacy Kotlin Gradle plugin.
+def shouldApplyKotlinPlugin() {
+  def agpMajorVersion = com.android.Version.ANDROID_GRADLE_PLUGIN_VERSION.tokenize('.')[0].toInteger()
+  if (agpMajorVersion <= 8) {
+    return true
+  }
+
+  def builtInKotlin = providers.gradleProperty("android.builtInKotlin").orNull
+  return builtInKotlin != null && !builtInKotlin.toBoolean()
+}
+
+if (shouldApplyKotlinPlugin()) {
   apply plugin: "kotlin-android"
 }
 
@@ -75,11 +68,10 @@ if (webkitVersionIsTooOld) {
 android {
   namespace "com.preeternal.reactnativecookiemanager"
 
-  compileSdkVersion getExtOrDefault("compileSdkVersion")
+  compileSdk = getExtOrDefault("compileSdkVersion")
 
   defaultConfig {
-    minSdkVersion getExtOrDefault("minSdkVersion")
-    targetSdkVersion getExtOrDefault("targetSdkVersion")
+    minSdk = getExtOrDefault("minSdkVersion")
   }
 
   buildFeatures {

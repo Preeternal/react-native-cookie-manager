@@ -33,40 +33,65 @@ npm install @preeternal/react-native-cookie-manager
 ### CocoaPods (default)
 
 React Native still selects CocoaPods by default. This library keeps its
-podspec, so existing apps and React Native versions before 0.87 continue to
-install it normally:
+podspec, so existing apps install it normally:
 
 ```sh
 cd ios && bundle exec pod install
 ```
 
-### Swift Package Manager (React Native 0.87+)
+### Swift Package Manager (React Native 0.88+)
 
-React Native 0.87 added experimental, opt-in SwiftPM integration. This library
-ships a compatible `Package.swift`; CocoaPods remains the default and supported
-production path.
+React Native 0.88's SwiftPM app integration is experimental and opt-in. This
+library ships a self-managed `Package.swift`; CocoaPods remains the default and
+supported production path.
 
-To migrate an app once:
+The following commands are for an app that uses this library. For this
+repository's workspace commands, see the
+[example's Swift Package Manager instructions](./example/README.md#swift-package-manager).
 
-```sh
-cd ios
-npx react-native spm --deintegrate
-```
-
-After a fresh clone or in CI, generate the SwiftPM workspace before building:
+To switch an existing CocoaPods app to SwiftPM, run this from the app's
+`ios` directory:
 
 ```sh
-cd ios
-npx react-native spm
+bundle exec pod deintegrate
+npx react-native spm add --yes
 ```
+
+This removes CocoaPods integration from the Xcode project while preserving the
+Podfile for switching back. Do not run `pod install` while using SwiftPM.
+
+After a fresh clone of an already migrated app, or after changing React Native
+or native dependencies, refresh the integration before building:
+
+```sh
+npx react-native spm update --yes
+```
+
+With React Native `0.88.1`, apps that permanently adopt SwiftPM must commit the
+migrated Xcode project, its `.spm-injected.json` marker and the generated
+`ios/ReactNativeSPM/` directory. That directory contains required build settings
+and scripts; the packages under `ios/build/` are disposable build artifacts.
+
+To return to CocoaPods, run from the app's `ios` directory:
+
+```sh
+npx react-native spm deinit
+bundle exec pod install
+```
+
+If an older migration removed React Native integration from the Podfile,
+restore that integration before running `pod install`.
+
+SwiftPM builds use the `.xcodeproj`; CocoaPods builds use the `.xcworkspace`.
+The exact build/run command depends on the app.
 
 Every native dependency must have a compatible `Package.swift`. If a dependency
 does not provide one, generate it with `npx react-native spm scaffold` and keep
 the manifest in a package-manager patch.
 
-The SwiftPM commands and generated layout are experimental in React Native
-0.87 and may change in later releases. Do not use this integration in
-production yet. See the [React Native 0.87 release notes](https://reactnative.dev/blog/2026/08/11/react-native-0.87#experimental-swift-package-manager-support-for-ios).
+The SwiftPM commands and generated layout are experimental and may change in
+later releases. Do not use this integration in production yet. See the [React
+Native 0.88 release notes](https://reactnative.dev/blog/2026/10/19/react-native-0.88).
 
 ## Usage
 
@@ -427,10 +452,12 @@ The library intentionally does not maintain a separate cookie backup or silently
 
 ## Examples
 
-- [`example/`](example/) uses CocoaPods on iOS and is also the Android example.
-- [`example-spm/`](example-spm/) uses React Native 0.87 SwiftPM autolinking without CocoaPods.
+- [`example/`](example/) is the Android example and supports both CocoaPods and
+  React Native 0.88.1 SwiftPM builds on iOS.
 
-Both apps demonstrate store selection, iOS invalidations, stable errors, structured validation, native smoke checks, and persistence across an app restart.
+The app demonstrates store selection, iOS invalidations, stable errors,
+structured validation, native smoke checks, and persistence across an app
+restart.
 
 ## Contributing
 
