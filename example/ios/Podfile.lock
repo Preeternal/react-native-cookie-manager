@@ -1,5 +1,5 @@
 PODS:
-  - CookieManager (6.4.1):
+  - CookieManager (7.0.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2082,7 +2082,7 @@ EXTERNAL SOURCES:
     :path: "../node_modules/react-native/ReactCommon/yoga"
 
 SPEC CHECKSUMS:
-  CookieManager: 47dc2bbc6db1aeda556ff9e65e610f2769b56216
+  CookieManager: 5ecb3f3c1cc40bd3b106a241007c765080033954
   FBLazyVector: 3c3be9a019176b5699455f7f66c5444b78a411c6
   hermes-engine: 45961f17ca56c2c6856bbe5c8a0bb0a0f99d0557
   RCTDeprecation: bccb6545c26db881ecddfd83a3f9ea82aba1605f
