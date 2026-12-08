@@ -1,0 +1,30 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.result.UnresolvedDependencyResult
+
+gradle.projectsEvaluated {
+  // Init scripts also run for React Native's included Gradle plugin builds.
+  def app = gradle.rootProject.findProject(":app")
+  if (app == null) return
+  app.tasks.register("verifyCookieManagerWebkit") {
+    doLast {
+      def expected = app.providers.gradleProperty("cookieManagerExpectedWebkitVersion").get()
+      // WebKit is an implementation dependency of the library, so inspect the
+      // app's runtime graph, which includes those transitive dependencies.
+      def resolution = app.configurations.getByName("debugRuntimeClasspath").incoming.resolutionResult
+      def unresolved = resolution.allDependencies.findAll { it instanceof UnresolvedDependencyResult }
+      if (!unresolved.isEmpty()) {
+        throw new GradleException("Unresolved dependencies: " + unresolved.collect { it.attempted.displayName })
+      }
+
+      def webkit = resolution.allComponents.findAll {
+        it.id instanceof ModuleComponentIdentifier &&
+          it.id.group == "androidx.webkit" && it.id.module == "webkit"
+      }
+      def versions = webkit.collect { it.id.version }
+      if (versions != [expected]) {
+        throw new GradleException("Expected AndroidX WebKit ${expected}, resolved ${versions}")
+      }
+      logger.lifecycle("Verified AndroidX WebKit ${expected}")
+    }
+  }
+}

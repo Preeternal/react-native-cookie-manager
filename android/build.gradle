@@ -1,7 +1,7 @@
 ext.CookieManagerConfig = [
   minSdkVersion: 24,
   compileSdkVersion: 36,
-  webkitVersion: "1.16.0"
+  webkitVersion: "1.18.0"
 ]
 
 ext.getExtOrDefault = { prop ->
@@ -42,7 +42,7 @@ def webkitVersionMatch =
 
 if (!webkitVersionMatch.matches()) {
   throw new GradleException(
-    "react_native_cookie_manager_webkit_version must be a full version such as 1.16.0 " +
+    "react_native_cookie_manager_webkit_version must be a full version such as 1.18.0 " +
       "(got '${cookieManagerWebkitVersion}')"
   )
 }

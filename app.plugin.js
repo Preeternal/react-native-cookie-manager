@@ -36,7 +36,7 @@ function normalizeAndroidWebkitVersion(rawVersion) {
   const match = VERSION_PATTERN.exec(version);
   if (!match) {
     throw new Error(
-      `${pkg.name}: invalid androidWebkitVersion '${rawVersion}'. Expected a full version such as '1.16.0'.`
+      `${pkg.name}: invalid androidWebkitVersion '${rawVersion}'. Expected a full version such as '1.18.0'.`
     );
   }
 

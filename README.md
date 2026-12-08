@@ -403,16 +403,16 @@ On Android, metadata is populated when the device's Android System WebView provi
 
 ### AndroidX WebKit version
 
-Android uses `androidx.webkit:webkit:1.16.0` by default. Most applications do not need to configure it. Bare React Native apps can override the requested version in `android/gradle.properties`:
+Android uses `androidx.webkit:webkit:1.18.0` by default. Most applications do not need to configure it. Bare React Native apps can override the requested version in `android/gradle.properties`:
 
 ```properties
-react_native_cookie_manager_webkit_version=1.16.0
+react_native_cookie_manager_webkit_version=1.18.0
 ```
 
 An existing shared override in the root `android/build.gradle` is also honored, including when it configures `react-native-webview`:
 
 ```gradle
-rootProject.ext.webkitVersion = "1.16.0"
+rootProject.ext.webkitVersion = "1.18.0"
 ```
 
 The package-specific `gradle.properties` value takes precedence when both are present. Expo apps can set it during prebuild:
@@ -423,7 +423,7 @@ The package-specific `gradle.properties` value takes precedence when both are pr
     "plugins": [
       [
         "@preeternal/react-native-cookie-manager",
-        { "androidWebkitVersion": "1.16.0" }
+        { "androidWebkitVersion": "1.18.0" }
       ]
     ]
   }
@@ -431,6 +431,8 @@ The package-specific `gradle.properties` value takes precedence when both are pr
 ```
 
 Versions older than `1.6.0` are unsupported because the library compiles against `CookieManagerCompat.getCookieInfo()`. Gradle may select a higher compatible version when another dependency requires it.
+
+The AndroidX WebKit dependency supplies the compatibility API at compile time; it does not upgrade the Android System WebView installed on the device. At runtime, the installed WebView provider decides whether `GET_COOKIE_INFO` is available. Without it, `get()` and `getAsArray()` still return cookie names and values, but fields such as `domain`, `path`, `expires`, and `sameSite` may be missing from the returned objects. `clearByName()` requires `GET_COOKIE_INFO` and returns `not_supported` when the provider does not expose it. Test the app with the stable provider used in production, and separately with a beta provider when provider changes are part of the release plan.
 
 ### Persistence and expiration
 

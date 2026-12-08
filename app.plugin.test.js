@@ -38,14 +38,14 @@ test('does not write the default when the option is omitted', () => {
 test('adds and updates the AndroidX WebKit Gradle property', () => {
   const config = {};
 
-  plugin(config, { androidWebkitVersion: '1.15.0' });
-  plugin(config, { androidWebkitVersion: '1.16.0' });
+  plugin(config, { androidWebkitVersion: '1.17.0' });
+  plugin(config, { androidWebkitVersion: '1.18.0' });
 
   assert.deepEqual(config.androidGradleProperties, [
     {
       type: 'property',
       key: 'react_native_cookie_manager_webkit_version',
-      value: '1.16.0',
+      value: '1.18.0',
     },
   ]);
 });
@@ -56,6 +56,14 @@ test('accepts AndroidX prerelease versions above the minimum', () => {
   plugin(config, { androidWebkitVersion: '1.17.0-alpha01' });
 
   assert.equal(config.androidGradleProperties[0].value, '1.17.0-alpha01');
+});
+
+test('keeps the existing 1.6.0 minimum override compatible', () => {
+  const config = {};
+
+  plugin(config, { androidWebkitVersion: '1.6.0' });
+
+  assert.equal(config.androidGradleProperties[0].value, '1.6.0');
 });
 
 test('rejects malformed and unsupported versions', () => {

@@ -10,6 +10,10 @@
 - Enabled the modern Android DSL and built-in Kotlin in the example while preserving the AGP 8 fallback.
 - Updated the example to AGP `9.2.1` and Gradle `9.4.1`.
 
+### Changed
+
+- Updated the default AndroidX WebKit dependency to `1.18.0`. Existing package-specific Gradle, shared `rootProject.ext.webkitVersion`, and Expo overrides remain supported from `1.6.0` onward.
+
 ### Template & example
 
 - Updated to the latest React Native library template with React Native `0.88.1`, React `19.3.0`, and refreshed dependencies.
@@ -27,6 +31,8 @@
 ### Tests
 
 - Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, and preservation of Android WebView cookie policy.
+- Kept Android provider coverage explicit: detailed reads use `GET_COOKIE_INFO` when the installed System WebView supports it, while legacy name/value reads and the documented `not_supported` path remain covered for providers without that feature.
+- Extended Expo prebuild checks to cover both an explicit WebKit override and default dependency resolution.
 
 ---
 

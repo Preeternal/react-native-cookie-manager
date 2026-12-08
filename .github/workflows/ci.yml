@@ -77,6 +77,12 @@ jobs:
       - name: Setup
         uses: ./.github/actions/setup
 
+      - name: Install JDK
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
       - name: Expo prebuild smoke test
         run: |
           set -euo pipefail
@@ -121,6 +127,48 @@ jobs:
 
           grep -Fx "react_native_cookie_manager_webkit_version=1.15.0" android/gradle.properties
 
+          node -e '
+            const fs = require("node:fs");
+            const app = JSON.parse(fs.readFileSync("app.json", "utf8"));
+            app.expo.plugins = (app.expo.plugins || []).map((plugin) =>
+              Array.isArray(plugin) &&
+              plugin[0] === "@preeternal/react-native-cookie-manager"
+                ? plugin[0]
+                : plugin
+            );
+            fs.writeFileSync("app.json", JSON.stringify(app, null, 2) + "\n");
+          '
+
+          CI=1 npx expo config --json > "$EXPO_WORK_DIR/expo-config-default.json" 2> "$EXPO_WORK_DIR/expo-config-default.stderr.log" || {
+            echo "::error::default Expo config failed"
+            if [[ -f "$EXPO_WORK_DIR/expo-config-default.stderr.log" ]]; then
+              echo "::group::default Expo config stderr"
+              cat "$EXPO_WORK_DIR/expo-config-default.stderr.log"
+              echo "::endgroup::"
+            fi
+            exit 1
+          }
+
+          node -e "JSON.parse(require(\"node:fs\").readFileSync(process.argv[1], \"utf8\"))" "$EXPO_WORK_DIR/expo-config-default.json"
+
+          CI=1 npx expo prebuild --platform android --clean --no-install 2>&1 | tee "$EXPO_WORK_DIR/prebuild-default.log"
+
+          node -e '
+            const fs = require("node:fs");
+            const properties = fs.readFileSync("android/gradle.properties", "utf8");
+            if (/^\s*react_native_cookie_manager_webkit_version\s*(?:[=:]|\s|$)/m.test(properties)) {
+              throw new Error("Default Expo config unexpectedly wrote the WebKit override");
+            }
+          '
+
+          (
+            cd android
+            ./gradlew :app:verifyCookieManagerWebkit \
+              --init-script "$GITHUB_WORKSPACE/scripts/check-webkit.gradle" \
+              -PcookieManagerExpectedWebkitVersion=1.18.0 \
+              --no-daemon --console=plain 2>&1 | tee "$EXPO_WORK_DIR/webkit-default.log"
+          )
+
       - name: Print Expo prebuild diagnostics
         if: always()
         run: |
@@ -131,6 +179,14 @@ jobs:
             cat "$EXPO_WORK_DIR/app/app.json"
           else
             echo "Missing: $EXPO_WORK_DIR/app/app.json"
+          fi
+          echo "::endgroup::"
+
+          echo "::group::default Expo config"
+          if [[ -f "$EXPO_WORK_DIR/expo-config-default.json" ]]; then
+            cat "$EXPO_WORK_DIR/expo-config-default.json"
+          else
+            echo "Missing: $EXPO_WORK_DIR/expo-config-default.json"
           fi
           echo "::endgroup::"
 
@@ -150,9 +206,13 @@ jobs:
           if-no-files-found: warn
           path: |
             ${{ env.EXPO_WORK_DIR }}/prebuild.log
+            ${{ env.EXPO_WORK_DIR }}/prebuild-default.log
+            ${{ env.EXPO_WORK_DIR }}/webkit-default.log
             ${{ env.EXPO_WORK_DIR }}/app/app.json
             ${{ env.EXPO_WORK_DIR }}/expo-config.json
+            ${{ env.EXPO_WORK_DIR }}/expo-config-default.json
             ${{ env.EXPO_WORK_DIR }}/expo-config.stderr.log
+            ${{ env.EXPO_WORK_DIR }}/expo-config-default.stderr.log
 
       - name: Cleanup Expo prebuild workspace
         if: always()

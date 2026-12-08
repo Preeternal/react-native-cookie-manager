@@ -67,6 +67,23 @@ class CookieReadLogicTest {
   }
 
   @Test
+  fun keepsNameValueReadsAvailableWithoutGetCookieInfo() {
+    val result = readCookieHeaders(
+      supportsDetailedRead = false,
+      detailedReader = { error("GET_COOKIE_INFO should not be called") },
+      legacyReader = { "session=abc" }
+    )
+
+    val cookie = parseCookieReadResult(result).single()
+
+    assertEquals("session", cookie.name)
+    assertEquals("abc", cookie.value)
+    assertNull(cookie.domain)
+    assertNull(cookie.path)
+    assertNull(cookie.expiresAt)
+  }
+
+  @Test
   fun fallsBackWhenWebViewRejectsDetailedRead() {
     val result = readCookieHeaders(
       supportsDetailedRead = true,
