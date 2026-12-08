@@ -21,9 +21,9 @@ async function runSmoke(
   const logs = path.join(root, 'logs');
   await Promise.all([mkdir(bin), mkdir(app)]);
   const commands = {
-    node: 'echo $$ > "$MOCK_ROOT/metro.pid"\nexec /bin/sleep 300',
+    node: 'echo $$ > "$MOCK_ROOT/metro.pid"\nprintf "%s" "${EXPO_PACKAGER_PROXY_URL:-}" > "$MOCK_ROOT/metro-url"\nexec /bin/sleep 300',
     curl: 'if [ "$MOCK_READY" = 1 ]; then echo packager-status:running; else exit 1; fi',
-    npx: 'pwd > "$MOCK_ROOT/cwd"\nprintf "%s\\n" "$*" > "$MOCK_ROOT/command"\ntouch "$MOCK_ROOT/launched"\nexit "$MOCK_BUILD_EXIT"',
+    npx: 'pwd > "$MOCK_ROOT/cwd"\nprintf "%s\\n" "$*" > "$MOCK_ROOT/command"\nprintf "%s" "${EXPO_PACKAGER_PROXY_URL:-}" > "$MOCK_ROOT/launch-url"\ntouch "$MOCK_ROOT/launched"\nexit "$MOCK_BUILD_EXIT"',
     adb: 'if [ "$1" = logcat ] && [ "$2" = -d ] && [ -f "$MOCK_ROOT/launched" ]; then echo "COOKIE_MANAGER_NATIVE_SMOKE=$MOCK_RESULT"; fi',
     sleep: 'exit 0',
   };
@@ -54,6 +54,8 @@ async function runSmoke(
         MOCK_READY: ready ? '1' : '0',
         MOCK_RESULT: result,
         MOCK_BUILD_EXIT: String(buildExit),
+        // Reproduce a host environment that would advertise an unreachable LAN URL.
+        EXPO_PACKAGER_PROXY_URL: 'http://10.1.1.191:8081',
       },
     }
   );
@@ -96,6 +98,16 @@ for (const kind of ['expo', 'react-native']) {
       await readFile(path.join(run.logs, 'logcat.log'), 'utf8'),
       /SMOKE=PASS/
     );
+    if (kind === 'expo') {
+      assert.equal(
+        await readFile(path.join(run.root, 'metro-url'), 'utf8'),
+        'http://127.0.0.1:8081'
+      );
+      assert.equal(
+        await readFile(path.join(run.root, 'launch-url'), 'utf8'),
+        'http://127.0.0.1:8081'
+      );
+    }
   });
 }
 

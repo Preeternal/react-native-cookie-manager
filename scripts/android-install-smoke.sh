@@ -34,6 +34,10 @@ trap cleanup EXIT
 adb reverse tcp:8081 tcp:8081
 adb logcat -c
 if [[ "$SMOKE_KIND" == expo ]]; then
+  # run:android --no-bundler creates its own URL builder and otherwise
+  # advertises the runner's LAN address despite Metro's --localhost flag.
+  # Use the same adb-reversed endpoint for launch and manifest asset URLs.
+  export EXPO_PACKAGER_PROXY_URL=http://127.0.0.1:8081
   node node_modules/expo/bin/cli start --dev-client --localhost --port 8081 > "$SMOKE_LOG_DIR/metro.log" 2>&1 &
 else
   node node_modules/react-native/cli.js start --host 127.0.0.1 --port 8081 > "$SMOKE_LOG_DIR/metro.log" 2>&1 &
