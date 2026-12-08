@@ -28,6 +28,7 @@ jest.mock('../NativeCookieManager', () => ({
     clearAll: jest.fn(async () => true),
     clearAllStores: jest.fn(async () => true),
     clearByName: jest.fn(async () => true),
+    clearCookies: jest.fn(async () => undefined),
     flush: jest.fn(async () => undefined),
     deleteProfile: jest.fn(async () => true),
     deleteAllProfiles: jest.fn(async () => ({ deleted: [], failed: [] })),
@@ -50,6 +51,7 @@ const mockGetAll = jest.mocked(mockNativeModule.getAll);
 const mockGetAllAsArray = jest.mocked(mockNativeModule.getAllAsArray);
 const mockClearAll = jest.mocked(mockNativeModule.clearAll);
 const mockClearByName = jest.mocked(mockNativeModule.clearByName);
+const mockClearCookies = jest.mocked(mockNativeModule.clearCookies);
 const mockClearAllStores = jest.mocked(mockNativeModule.clearAllStores);
 const mockFlush = jest.mocked(mockNativeModule.flush);
 const mockDeleteProfile = jest.mocked(mockNativeModule.deleteProfile);
@@ -298,6 +300,7 @@ describe('iOS cookie store options', () => {
     mockGetAllAsArray.mockClear();
     mockClearAll.mockClear();
     mockClearByName.mockClear();
+    mockClearCookies.mockClear();
   });
 
   it('uses Foundation when options are omitted', async () => {
@@ -432,6 +435,64 @@ describe('iOS cookie store options', () => {
   );
 });
 
+describe('clearCookies filters', () => {
+  beforeEach(() => {
+    mockClearCookies.mockClear();
+  });
+
+  it('forwards the filter and selected store/profile', async () => {
+    await CookieManager.clearCookies(
+      'https://example.com/account',
+      {
+        name: 'session',
+        domain: 'example.com',
+        path: '/account',
+        secure: true,
+      },
+      { iosCookieStore: 'webKit', profile: 'account-a' }
+    );
+
+    expect(mockClearCookies).toHaveBeenCalledWith(
+      'https://example.com/account',
+      {
+        name: 'session',
+        domain: 'example.com',
+        path: '/account',
+        secure: true,
+      },
+      true,
+      'account-a'
+    );
+  });
+
+  it('allows a partial filter for broad deletion', async () => {
+    await CookieManager.clearCookies('https://example.com', {
+      domain: 'example.com',
+    });
+
+    expect(mockClearCookies).toHaveBeenCalledWith(
+      'https://example.com',
+      { domain: 'example.com' },
+      false,
+      undefined
+    );
+  });
+
+  it.each([
+    [{}, 'Cookie filter must contain at least one field'],
+    [{ name: 42 }, 'Cookie filter name must be a string'],
+    [{ domain: 42 }, 'Cookie filter domain must be a string'],
+    [{ path: 'account' }, 'Cookie filter path must start with "/"'],
+    [{ secure: 'yes' }, 'Cookie filter secure must be a boolean'],
+    [{ unknown: true }, 'Unknown cookie filter field: unknown'],
+  ])('rejects invalid filter %j', async (filter, message) => {
+    await expect(
+      CookieManager.clearCookies('https://example.com', filter as never)
+    ).rejects.toMatchObject({ code: 'invalid_cookie', message });
+    expect(mockClearCookies).not.toHaveBeenCalled();
+  });
+});
+
 describe('Android profile options', () => {
   beforeEach(() => {
     setPlatform('android');
@@ -467,6 +528,11 @@ describe('Android profile options', () => {
     await CookieManager.clearAll(options);
     await CookieManager.clearAllStores();
     await CookieManager.clearByName('https://example.com', 'session', options);
+    await CookieManager.clearCookies(
+      'https://example.com',
+      { name: 'session', path: '/' },
+      options
+    );
     await CookieManager.removeSessionCookies(options);
     await CookieManager.flush(options);
 
@@ -508,6 +574,12 @@ describe('Android profile options', () => {
     expect(mockClearByName).toHaveBeenCalledWith(
       'https://example.com',
       'session',
+      false,
+      'account-a'
+    );
+    expect(mockClearCookies).toHaveBeenCalledWith(
+      'https://example.com',
+      { name: 'session', path: '/' },
       false,
       'account-a'
     );

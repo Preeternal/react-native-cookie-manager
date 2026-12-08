@@ -18,6 +18,7 @@
 
 ### Added
 
+- Added `clearCookies(url, filter, options?)` for cleanup by optional cookie `name`, `domain`, `path`, and `secure` fields. iOS can enumerate the selected store across domains; Android only removes matching cookies visible to the supplied URL and requires `GET_COOKIE_INFO` support.
 - Added `match: 'url'` to `get()` and `getAsArray()` for explicit URL-scoped reads from the iOS WebKit store. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup; older iOS versions or Xcode builds use the compatible domain, path, `Secure`, and expiry filter. Existing reads without the option keep their domain-based WebKit behavior.
 - Added Android `{ profile }` options to cookie reads, writes, cleanup, and `flush()`. The value matches `react-native-webview`'s `<WebView profile={name} />`; explicit profiles reject with `not_supported` when the installed WebView lacks `MULTI_PROFILE`. Queued profile operations are cancelled on timeout; operations already started return their actual result. React Native Fetch/Axios continue to use the default store; named-profile cookies are not migrated or shared automatically.
 - Added Android `deleteProfile(profile)` and `deleteAllProfiles()` for removing named AndroidX WebView profiles. `deleteAllProfiles()` attempts every named profile and returns separate `deleted` and per-profile `failed` results. Profile WebViews must be unmounted before deletion, and AndroidX may require retrying after a cold launch if a profile remains loaded in memory.

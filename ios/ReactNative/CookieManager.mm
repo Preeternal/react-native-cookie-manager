@@ -54,6 +54,12 @@
            profile:(NSString *)profile
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject;
+- (void)clearCookies:(NSString *)url
+              filter:(NSDictionary *)filter
+           useWebKit:(BOOL)useWebKit
+            profile:(NSString *)profile
+             resolve:(RCTPromiseResolveBlock)resolve
+              reject:(RCTPromiseRejectBlock)reject;
 - (void)getAll:(BOOL)useWebKit
        resolve:(RCTPromiseResolveBlock)resolve
         reject:(RCTPromiseRejectBlock)reject;
@@ -236,6 +242,21 @@
               reject:reject];
 }
 
+- (void)handleClearCookies:(NSString *)url
+                    filter:(NSDictionary *)filter
+                 useWebKit:(NSNumber *)useWebKit
+                   profile:(NSString *)profile
+                   resolve:(RCTPromiseResolveBlock)resolve
+                    reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl clearCookies:url
+               filter:filter
+            useWebKit:[useWebKit boolValue]
+             profile:profile
+              resolve:resolve
+               reject:reject];
+}
+
 - (void)handleGetAll:(NSNumber *)useWebKit
              resolve:(RCTPromiseResolveBlock)resolve
               reject:(RCTPromiseRejectBlock)reject
@@ -301,6 +322,23 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecCookie(JS::NativeCookieM
   }
   if (cookie.maxAge().has_value()) {
     dict[@"maxAge"] = @(cookie.maxAge().value());
+  }
+  return dict;
+}
+
+static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieManager::CookieFilter &filter) {
+  NSMutableDictionary *dict = [NSMutableDictionary new];
+  if (filter.name() != nil) {
+    dict[@"name"] = filter.name();
+  }
+  if (filter.domain() != nil) {
+    dict[@"domain"] = filter.domain();
+  }
+  if (filter.path() != nil) {
+    dict[@"path"] = filter.path();
+  }
+  if (filter.secure().has_value()) {
+    dict[@"secure"] = @(filter.secure().value());
   }
   return dict;
 }
@@ -419,6 +457,21 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecCookie(JS::NativeCookieM
                  profile:profile
                   resolve:resolve
                    reject:reject];
+}
+
+- (void)clearCookies:(NSString *)url
+              filter:(JS::NativeCookieManager::CookieFilter &)filter
+           useWebKit:(BOOL)useWebKit
+            profile:(NSString *)profile
+             resolve:(RCTPromiseResolveBlock)resolve
+              reject:(RCTPromiseRejectBlock)reject
+{
+  [self handleClearCookies:url
+                    filter:CookieManagerPropsFromSpecFilter(filter)
+                 useWebKit:@(useWebKit)
+                   profile:profile
+                   resolve:resolve
+                    reject:reject];
 }
 
 - (void)getAll:(NSNumber *)useWebKit

@@ -1,0 +1,28 @@
+import Foundation
+
+struct CookieFilter {
+  let name: String?
+  let domain: String?
+  let path: String?
+  let secure: Bool?
+
+  func matches(_ cookie: HTTPCookie) -> Bool {
+    if let name, cookie.name != name {
+      return false
+    }
+    if let path, cookie.path != path {
+      return false
+    }
+    if let secure, cookie.isSecure != secure {
+      return false
+    }
+    if let domain {
+      return normalizeDomain(cookie.domain) == normalizeDomain(domain)
+    }
+    return true
+  }
+
+  private func normalizeDomain(_ value: String) -> String {
+    value.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+  }
+}

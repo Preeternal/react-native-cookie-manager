@@ -11,8 +11,25 @@ internal sealed interface CookieDeletionPlan {
   data class Ready(val headers: List<String>) : CookieDeletionPlan
 }
 
+internal data class CookieDeletionFilter(
+  val name: String? = null,
+  val domain: String? = null,
+  val path: String? = null,
+  val secure: Boolean? = null
+)
+
 internal fun planCookieDeletion(
   name: String,
+  supportsDetailedRead: Boolean,
+  detailedReader: () -> List<String>
+): CookieDeletionPlan = planCookieDeletion(
+  filter = CookieDeletionFilter(name = name),
+  supportsDetailedRead = supportsDetailedRead,
+  detailedReader = detailedReader
+)
+
+internal fun planCookieDeletion(
+  filter: CookieDeletionFilter,
   supportsDetailedRead: Boolean,
   detailedReader: () -> List<String>
 ): CookieDeletionPlan {
@@ -25,7 +42,7 @@ internal fun planCookieDeletion(
   }
 
   return CookieDeletionPlan.Ready(
-    storedHeaders.mapNotNull { deletionHeader(it, name) }
+    storedHeaders.mapNotNull { deletionHeader(it, filter) }
   )
 }
 
@@ -72,14 +89,17 @@ internal fun executeCookieDeletion(
   }
 }
 
-private fun deletionHeader(storedHeader: String, requestedName: String): String? {
+private fun deletionHeader(
+  storedHeader: String,
+  filter: CookieDeletionFilter
+): String? {
   val segments = storedHeader.split(';')
   val nameValue = segments.firstOrNull()?.trim().orEmpty()
   val separator = nameValue.indexOf('=')
   if (separator <= 0) return null
 
   val storedName = nameValue.substring(0, separator).trim()
-  if (storedName != requestedName) return null
+  if (filter.name != null && storedName != filter.name) return null
 
   val attributes = buildMap<String, String?> {
     for (segment in segments.drop(1)) {
@@ -103,15 +123,25 @@ private fun deletionHeader(storedHeader: String, requestedName: String): String?
 
   val domain = attributes["domain"]
   val path = attributes["path"]
-  require(!domain.isNullOrEmpty() && !path.isNullOrEmpty()) {
-    "GET_COOKIE_INFO returned a matching cookie without domain or path"
+  require(!path.isNullOrEmpty()) {
+    "GET_COOKIE_INFO returned a matching cookie without path"
+  }
+
+  if (filter.path != null && path != filter.path) return null
+  if (filter.domain != null) {
+    if (domain.isNullOrEmpty() || normalizeDomain(domain) != normalizeDomain(filter.domain)) {
+      return null
+    }
+  }
+  if (filter.secure != null && attributes.containsKey("secure") != filter.secure) {
+    return null
   }
 
   return buildString {
     append(storedName)
     append("=; Path=")
     append(path)
-    if (domain.startsWith('.')) {
+    if (domain?.startsWith('.') == true) {
       append("; Domain=")
       append(domain)
     }
@@ -127,5 +157,8 @@ private fun deletionHeader(storedHeader: String, requestedName: String): String?
     }
   }
 }
+
+private fun normalizeDomain(domain: String): String =
+  domain.trim().removePrefix(".").lowercase(Locale.US)
 
 private class CookieDeletionException(message: String) : Exception(message)

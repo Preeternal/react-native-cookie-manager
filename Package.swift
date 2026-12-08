@@ -18,6 +18,7 @@ let helperSources = [
   "CookieStoreCallback.swift",
   "CookieStoreAccess.swift",
   "CookieStoreClearLogic.swift",
+  "CookieFilterLogic.swift",
 ]
 
 let package: Package
@@ -122,6 +123,14 @@ if isSwiftTestPackage {
         },
         sources: ["CookieAttributeLogic.swift"]
       ),
+      .target(
+        name: "CookieFilterLogic",
+        path: "ios",
+        exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
+          $0 != "CookieFilterLogic.swift"
+        },
+        sources: ["CookieFilterLogic.swift"]
+      ),
       .testTarget(
         name: "CookieManagerErrorTests",
         dependencies: ["CookieManagerError"],
@@ -171,6 +180,11 @@ if isSwiftTestPackage {
         name: "CookieAttributeLogicTests",
         dependencies: ["CookieAttributeLogic"],
         path: "swift-tests/CookieAttributeLogicTests"
+      ),
+      .testTarget(
+        name: "CookieFilterLogicTests",
+        dependencies: ["CookieFilterLogic"],
+        path: "swift-tests/CookieFilterLogicTests"
       ),
     ],
     swiftLanguageModes: [.v5]

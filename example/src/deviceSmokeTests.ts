@@ -365,6 +365,41 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
       );
     });
 
+    await run(`${store.label}: clearCookies path filter`, async () => {
+      await CookieManager.clearCookies(
+        TEST_URL,
+        { name: DUPLICATE_COOKIE, path: '/account' },
+        { iosCookieStore: store.iosCookieStore }
+      );
+
+      const remaining = await CookieManager.getAsArray(TEST_URL, {
+        iosCookieStore: store.iosCookieStore,
+      });
+      const duplicates = remaining.filter(
+        (cookie) => cookie.name === DUPLICATE_COOKIE
+      );
+      assert(
+        duplicates.some((cookie) => cookie.path === '/'),
+        'Path filter removed the root-path variant'
+      );
+      assert(
+        duplicates.every((cookie) => cookie.path !== '/account'),
+        'Path filter left the account variant'
+      );
+
+      await CookieManager.set(
+        TEST_URL,
+        {
+          name: DUPLICATE_COOKIE,
+          value: 'account',
+          domain: TEST_DOMAIN,
+          path: '/account',
+          secure: true,
+        },
+        { iosCookieStore: store.iosCookieStore }
+      );
+    });
+
     if (Platform.OS === 'android') {
       await run(`${store.label}: empty-value round trip`, async () => {
         const options = { iosCookieStore: store.iosCookieStore };

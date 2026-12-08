@@ -38,6 +38,17 @@ export type DeleteAllProfilesResult = {
   failed: ReadonlyArray<ProfileDeletionFailure>;
 };
 
+export type CookieFilter = {
+  /** Match the exact cookie name when provided. */
+  name?: string;
+  /** Match the stored cookie domain when provided. */
+  domain?: string;
+  /** Match the stored cookie path when provided. */
+  path?: string;
+  /** Match the cookie's `Secure` attribute when provided. */
+  secure?: boolean;
+};
+
 export interface Spec extends TurboModule {
   readonly onCookieChange: CodegenTypes.EventEmitter<CookieChangeEvent>;
   startCookieChangeObserving(): void;
@@ -95,6 +106,12 @@ export interface Spec extends TurboModule {
     useWebKit?: boolean,
     profile?: string
   ): Promise<boolean>;
+  clearCookies(
+    url: string,
+    filter: CookieFilter,
+    useWebKit: boolean,
+    profile?: string
+  ): Promise<void>;
   deleteProfile(profile: string): Promise<boolean>;
   deleteAllProfiles(): Promise<DeleteAllProfilesResult>;
 }

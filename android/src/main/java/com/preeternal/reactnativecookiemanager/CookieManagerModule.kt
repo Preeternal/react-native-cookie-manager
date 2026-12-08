@@ -244,6 +244,72 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  override fun clearCookies(
+    url: String,
+    filter: ReadableMap,
+    useWebKit: Boolean,
+    profile: String?,
+    promise: Promise
+  ) {
+    if (url.isEmpty()) {
+      promise.reject(CookieManagerErrorCode.INVALID_URL.value, INVALID_URL_MISSING_HTTP)
+      return
+    }
+
+    val deletionFilter = try {
+      makeCookieDeletionFilter(filter)
+    } catch (e: Exception) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, e)
+      return
+    }
+
+    val cookieManager = try {
+      getCookieManager(profile)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+      return
+    }
+
+    val plan = try {
+      planCookieDeletion(
+        filter = deletionFilter,
+        supportsDetailedRead = WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO),
+        detailedReader = { CookieManagerCompat.getCookieInfo(cookieManager, url) }
+      )
+    } catch (e: Exception) {
+      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      return
+    }
+
+    when (plan) {
+      CookieDeletionPlan.Unsupported -> {
+        promise.reject(CookieManagerErrorCode.NOT_SUPPORTED.value, CLEAR_COOKIES_NOT_SUPPORTED)
+      }
+      is CookieDeletionPlan.Ready -> {
+        if (plan.headers.isEmpty()) {
+          promise.resolve(null)
+          return
+        }
+
+        executeCookieDeletion(
+          headers = plan.headers,
+          setter = { header, callback ->
+            cookieManager.setCookie(url, header) { accepted -> callback(accepted == true) }
+          }
+        ) { result ->
+          result.fold(
+            onSuccess = {
+              flushAndResolve(cookieManager, null, promise)
+            },
+            onFailure = { error ->
+              promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, error)
+            }
+          )
+        }
+      }
+    }
+  }
+
   override fun clearAll(useWebKit: Boolean?, profile: String?, promise: Promise) {
     clearAllCookies(profile, promise, returnRemovalResult = true)
   }
@@ -909,6 +975,40 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  private fun makeCookieDeletionFilter(filter: ReadableMap): CookieDeletionFilter {
+    val name = if (filter.hasKey("name") && !filter.isNull("name")) {
+      filter.getString("name")
+    } else {
+      null
+    }
+    val domain = if (filter.hasKey("domain") && !filter.isNull("domain")) {
+      filter.getString("domain")
+    } else {
+      null
+    }
+    val path = if (filter.hasKey("path") && !filter.isNull("path")) {
+      filter.getString("path")
+    } else {
+      null
+    }
+    val secure = if (filter.hasKey("secure") && !filter.isNull("secure")) {
+      filter.getBoolean("secure")
+    } else {
+      null
+    }
+
+    if (name == "") throw IllegalArgumentException("Cookie filter name must not be empty")
+    if (domain == "") throw IllegalArgumentException("Cookie filter domain must not be empty")
+    if (path != null && !path.startsWith('/')) {
+      throw IllegalArgumentException("Cookie filter path must start with \"/\"")
+    }
+    if (name == null && domain == null && path == null && secure == null) {
+      throw IllegalArgumentException("Cookie filter must contain at least one field")
+    }
+
+    return CookieDeletionFilter(name = name, domain = domain, path = path, secure = secure)
+  }
+
   private fun getAllCookieManagers(): List<CookieManager> {
     if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
       return listOf(CookieManager.getInstance())
@@ -1010,6 +1110,8 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     private const val GET_ALL_NOT_SUPPORTED = "Get all cookies not supported for Android (iOS only)"
     private const val CLEAR_BY_NAME_NOT_SUPPORTED =
       "clearByName requires GET_COOKIE_INFO support from the device's Android System WebView provider"
+    private const val CLEAR_COOKIES_NOT_SUPPORTED =
+      "clearCookies requires GET_COOKIE_INFO support from the device's Android System WebView provider"
     private const val PROFILE_NOT_SUPPORTED =
       "Android WebView profiles require MULTI_PROFILE support from the device's System WebView provider"
     private const val INVALID_PROFILE_NAME = "The Android WebView profile name must not be empty"
