@@ -58,12 +58,12 @@ test('accepts AndroidX prerelease versions above the minimum', () => {
   assert.equal(config.androidGradleProperties[0].value, '1.17.0-alpha01');
 });
 
-test('keeps the existing 1.6.0 minimum override compatible', () => {
+test('accepts the AndroidX WebKit 1.9.0 minimum override', () => {
   const config = {};
 
-  plugin(config, { androidWebkitVersion: '1.6.0' });
+  plugin(config, { androidWebkitVersion: '1.9.0' });
 
-  assert.equal(config.androidGradleProperties[0].value, '1.6.0');
+  assert.equal(config.androidGradleProperties[0].value, '1.9.0');
 });
 
 test('rejects malformed and unsupported versions', () => {
@@ -72,11 +72,11 @@ test('rejects malformed and unsupported versions', () => {
     /Expected a full version/
   );
   assert.throws(
-    () => plugin({}, { androidWebkitVersion: '1.5.0' }),
-    /must be 1\.6\.0 or newer/
+    () => plugin({}, { androidWebkitVersion: '1.8.0' }),
+    /must be 1\.9\.0 or newer/
   );
   assert.throws(
-    () => plugin({}, { androidWebkitVersion: '1.6.0-alpha01' }),
-    /must be 1\.6\.0 or newer/
+    () => plugin({}, { androidWebkitVersion: '1.9.0-alpha01' }),
+    /must be 1\.9\.0 or newer/
   );
 });

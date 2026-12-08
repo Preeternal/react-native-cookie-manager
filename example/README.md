@@ -103,6 +103,8 @@ test-only host module and delayed callbacks; normal builds contain neither.
   import, session cleanup, and stable error codes;
 - default structured validation and the temporary v7 `validate: false`
   migration path;
+- Android named-profile isolation, per-profile cleanup, `clearAllStores()`, and
+  the best-effort `deleteAllProfiles()` result;
 - native device smoke tests and a two-stage persistence check across an app
   restart.
 

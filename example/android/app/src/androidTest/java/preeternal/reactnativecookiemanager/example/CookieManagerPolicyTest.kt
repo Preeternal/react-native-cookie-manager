@@ -53,6 +53,7 @@ class CookieManagerPolicyTest {
         cookie("enabled", "before-disable"),
         false,
         true,
+        null,
         enabledWrite
       )
     }
@@ -72,6 +73,7 @@ class CookieManagerPolicyTest {
         cookie("disabled", "stored-while-disabled"),
         false,
         true,
+        null,
         disabledWrite
       )
     }
@@ -86,6 +88,7 @@ class CookieManagerPolicyTest {
         cookie("disabled", "").apply { putDouble("maxAge", 0.0) },
         false,
         true,
+        null,
         expire
       )
     }
@@ -95,26 +98,26 @@ class CookieManagerPolicyTest {
     assertFalse(acceptCookie())
 
     val rawWrite = RecordingPromise()
-    onMain { module.setFromResponse(TEST_URL, "raw=stored; Path=/", rawWrite) }
+    onMain { module.setFromResponse(TEST_URL, "raw=stored; Path=/", null, rawWrite) }
     assertEquals(true, rawWrite.await())
     assertEquals("stored", readCookies().getMap("raw")?.getString("value"))
     assertFalse(acceptCookie())
 
     val rawExpire = RecordingPromise()
-    onMain { module.setFromResponse(TEST_URL, "raw=; Path=/; Max-Age=0", rawExpire) }
+    onMain { module.setFromResponse(TEST_URL, "raw=; Path=/; Max-Age=0", null, rawExpire) }
     assertEquals(true, rawExpire.await())
     assertFalse(readCookies().hasKey("raw"))
     assertTrue(readCookies().hasKey("enabled"))
     assertFalse(acceptCookie())
 
     val clear = RecordingPromise()
-    onMain { module.clearAll(false, clear) }
+    onMain { module.clearAll(false, null, clear) }
     assertEquals(true, clear.await())
     assertEquals(0, readCookies().toHashMap().size)
     assertFalse(acceptCookie())
 
     val flush = RecordingPromise()
-    onMain { module.flush(flush) }
+    onMain { module.flush(null, flush) }
     assertEquals(true, flush.await())
     assertFalse(acceptCookie())
 
@@ -126,6 +129,7 @@ class CookieManagerPolicyTest {
         cookie("enabled-again", "accepted"),
         false,
         true,
+        null,
         allowedWrite
       )
     }
@@ -136,7 +140,7 @@ class CookieManagerPolicyTest {
 
   private fun readCookies(): ReadableMap {
     val promise = RecordingPromise()
-    onMain { module.getCookies(TEST_URL, false, false, promise) }
+    onMain { module.getCookies(TEST_URL, false, false, null, promise) }
     return promise.await() as ReadableMap
   }
 

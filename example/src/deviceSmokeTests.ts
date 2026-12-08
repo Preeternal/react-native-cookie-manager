@@ -23,6 +23,7 @@ const PERSISTENCE_MAX_AGE_COOKIE = `${PERSISTENCE_PREFIX}max_age`;
 const PERSISTENCE_EXPIRES_COOKIE = `${PERSISTENCE_PREFIX}expires`;
 const PERSISTENCE_SESSION_COOKIE = `${PERSISTENCE_PREFIX}session`;
 const PERSISTENCE_VALUE = 'prepared_v1';
+const PROFILE_SMOKE_URL = 'https://profile.example.com/';
 
 let persistencePreparedInCurrentProcess = false;
 
@@ -181,6 +182,89 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
   await run('Clean start', async () => {
     await CookieManager.clearAllStores();
   });
+
+  if (Platform.OS === 'android') {
+    await run('Android named profile isolation and cleanup', async () => {
+      const suffix = String(Date.now());
+      const profileA = `smoke-profile-a-${suffix}`;
+      const profileB = `smoke-profile-b-${suffix}`;
+
+      try {
+        await CookieManager.set(PROFILE_SMOKE_URL, {
+          name: 'smoke_profile_default',
+          value: 'default',
+          path: '/',
+        });
+        await CookieManager.set(
+          PROFILE_SMOKE_URL,
+          { name: 'smoke_profile_a', value: 'a', path: '/' },
+          { profile: profileA }
+        );
+        await CookieManager.set(
+          PROFILE_SMOKE_URL,
+          { name: 'smoke_profile_b', value: 'b', path: '/' },
+          { profile: profileB }
+        );
+
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL)).smoke_profile_a ===
+            undefined,
+          'Named profile cookie leaked into the default profile'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileA }))
+            .smoke_profile_a?.value === 'a',
+          'Profile A cookie was not isolated'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileB }))
+            .smoke_profile_b?.value === 'b',
+          'Profile B cookie was not isolated'
+        );
+
+        await CookieManager.clearAll({ profile: profileA });
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileA }))
+            .smoke_profile_a === undefined,
+          'clearAll(profile A) did not clear profile A'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileB }))
+            .smoke_profile_b?.value === 'b',
+          'clearAll(profile A) cleared profile B'
+        );
+
+        await CookieManager.clearAllStores();
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL)).smoke_profile_default ===
+            undefined,
+          'clearAllStores() did not clear the default profile'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileB }))
+            .smoke_profile_b === undefined,
+          'clearAllStores() did not clear profile B'
+        );
+
+        const deletion = await CookieManager.deleteAllProfiles();
+        assert(
+          Array.isArray(deletion.deleted) && Array.isArray(deletion.failed),
+          'deleteAllProfiles() did not return a deletion report'
+        );
+        assert(
+          deletion.deleted.every((profile) => profile !== 'Default'),
+          'deleteAllProfiles() attempted to delete the default profile'
+        );
+      } catch (error) {
+        if (isCookieManagerError(error) && error.code === 'not_supported') {
+          throw new SkippedCheck(
+            'Android System WebView does not support MULTI_PROFILE'
+          );
+        }
+        throw error;
+      }
+    });
+  }
 
   for (const store of stores) {
     await run(`${store.label}: set cookies`, async () => {

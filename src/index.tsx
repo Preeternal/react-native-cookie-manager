@@ -4,7 +4,9 @@ import CookieManagerNative, {
   type CookieChangeEvent,
   type CookieSameSite,
   type Cookies,
+  type DeleteAllProfilesResult,
   type IOSCookieStore,
+  type ProfileDeletionFailure,
 } from './NativeCookieManager';
 import {
   createCookieManagerError,
@@ -14,8 +16,13 @@ import {
 } from './errors';
 
 export type IOSCookieStoreOptions = {
+  /** iOS-only cookie store: `foundation` or `webKit`; Android ignores it. */
   iosCookieStore?: IOSCookieStore;
+  /** Android-only name shared with `<WebView profile={name}>`. */
+  profile?: string;
 };
+
+export type AndroidProfileOptions = Pick<IOSCookieStoreOptions, 'profile'>;
 
 export type GetCookieOptions = IOSCookieStoreOptions & {
   /**
@@ -28,7 +35,7 @@ export type GetCookieOptions = IOSCookieStoreOptions & {
   match?: 'url';
 };
 
-export type RemoveSessionCookiesOptions = {
+export type RemoveSessionCookiesOptions = AndroidProfileOptions & {
   iosCookieStore?: IOSCookieStore | 'both';
 };
 
@@ -99,13 +106,20 @@ const removeSessionCookies = (
     );
   }
 
+  let profile: string | undefined;
+  try {
+    profile = normalizeAndroidProfile(options);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+
   switch (options.iosCookieStore ?? 'both') {
     case 'foundation':
-      return CookieManagerNative.removeSessionCookies(true, false);
+      return CookieManagerNative.removeSessionCookies(true, false, profile);
     case 'webKit':
-      return CookieManagerNative.removeSessionCookies(false, true);
+      return CookieManagerNative.removeSessionCookies(false, true, profile);
     case 'both':
-      return CookieManagerNative.removeSessionCookies(true, true);
+      return CookieManagerNative.removeSessionCookies(true, true, profile);
     default:
       return Promise.reject(
         createCookieManagerError(
@@ -130,6 +144,43 @@ const COOKIE_FIELDS: ReadonlySet<string> = new Set([
 ]);
 
 type IOSCookieStoreSelection = IOSCookieStoreOptions | boolean | undefined;
+
+const normalizeAndroidProfile = (
+  optionsOrUseWebKit: unknown
+): string | undefined => {
+  if (
+    optionsOrUseWebKit === undefined ||
+    typeof optionsOrUseWebKit === 'boolean'
+  ) {
+    return undefined;
+  }
+
+  if (
+    typeof optionsOrUseWebKit !== 'object' ||
+    optionsOrUseWebKit === null ||
+    Array.isArray(optionsOrUseWebKit)
+  ) {
+    throw createCookieManagerError(
+      'invalid_cookie',
+      'Cookie store options must be an object'
+    );
+  }
+
+  const options = optionsOrUseWebKit as { profile?: unknown };
+
+  if (options.profile === undefined) {
+    return undefined;
+  }
+
+  if (typeof options.profile !== 'string') {
+    throw createCookieManagerError(
+      'invalid_cookie',
+      'profile must be a string'
+    );
+  }
+
+  return options.profile.length > 0 ? options.profile : undefined;
+};
 
 const normalizeIOSCookieStore = (
   optionsOrUseWebKit: IOSCookieStoreSelection
@@ -169,10 +220,16 @@ const normalizeIOSCookieStore = (
 
 const withIOSCookieStore = <Result,>(
   optionsOrUseWebKit: IOSCookieStoreSelection,
-  operation: (useWebKit: boolean) => Promise<Result>
+  operation: (
+    useWebKit: boolean,
+    profile: string | undefined
+  ) => Promise<Result>
 ): Promise<Result> => {
   try {
-    return operation(normalizeIOSCookieStore(optionsOrUseWebKit));
+    return operation(
+      normalizeIOSCookieStore(optionsOrUseWebKit),
+      normalizeAndroidProfile(optionsOrUseWebKit)
+    );
   } catch (error) {
     return Promise.reject(error);
   }
@@ -226,9 +283,11 @@ const set: SetCookie = (
       : undefined;
   const validate = options?.validate ?? true;
   let useWebKit: boolean;
+  let profile: string | undefined;
 
   try {
     useWebKit = normalizeIOSCookieStore(optionsOrUseWebKit);
+    profile = normalizeAndroidProfile(optionsOrUseWebKit);
   } catch (error) {
     return Promise.reject(error);
   }
@@ -259,7 +318,13 @@ const set: SetCookie = (
     }
   }
 
-  return CookieManagerNative.setCookie(url, cookie, useWebKit, validate);
+  return CookieManagerNative.setCookie(
+    url,
+    cookie,
+    useWebKit,
+    validate,
+    profile
+  );
 };
 
 const getAll: IOSCookieStoreMethod<Cookies> = (optionsOrUseWebKit) =>
@@ -275,8 +340,8 @@ const getAllAsArray: IOSCookieStoreMethod<ReadonlyArray<Cookie>> = (
   );
 
 const clearAll: IOSCookieStoreMethod<boolean> = (optionsOrUseWebKit) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.clearAll(useWebKit)
+  withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
+    CookieManagerNative.clearAll(useWebKit, profile)
   );
 
 const normalizeGetCookieOptions = (
@@ -307,41 +372,49 @@ const normalizeGetCookieOptions = (
 
 const withGetCookieOptions = <Result,>(
   optionsOrUseWebKit: GetCookieOptions | boolean | undefined,
-  operation: (useWebKit: boolean, matchURL: boolean) => Promise<Result>
+  operation: (
+    useWebKit: boolean,
+    matchURL: boolean,
+    profile: string | undefined
+  ) => Promise<Result>
 ): Promise<Result> => {
   try {
     const { useWebKit, matchURL } =
       normalizeGetCookieOptions(optionsOrUseWebKit);
-    return operation(useWebKit, matchURL);
+    return operation(
+      useWebKit,
+      matchURL,
+      normalizeAndroidProfile(optionsOrUseWebKit)
+    );
   } catch (error) {
     return Promise.reject(error);
   }
 };
 
 const get: GetCookieURLMethod<Cookies> = (url, optionsOrUseWebKit) =>
-  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL) =>
-    CookieManagerNative.getCookies(url, useWebKit, matchURL)
+  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL, profile) =>
+    CookieManagerNative.getCookies(url, useWebKit, matchURL, profile)
   );
 
 const getAsArray: GetCookieURLMethod<ReadonlyArray<Cookie>> = (
   url,
   optionsOrUseWebKit
 ) =>
-  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL) =>
-    CookieManagerNative.getAsArray(url, useWebKit, matchURL)
+  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL, profile) =>
+    CookieManagerNative.getAsArray(url, useWebKit, matchURL, profile)
   );
 
 const getCookieHeader: IOSCookieStoreURLMethod<string> = (
   url,
   optionsOrUseWebKit
 ) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.getCookieHeader(url, useWebKit)
+  withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
+    CookieManagerNative.getCookieHeader(url, useWebKit, profile)
   );
 
 const clearByName: ClearByName = (url, name, optionsOrUseWebKit) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.clearByName(url, name, useWebKit)
+  withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
+    CookieManagerNative.clearByName(url, name, useWebKit, profile)
   );
 
 const CookieManager = {
@@ -355,16 +428,49 @@ const CookieManager = {
   getCookieHeader,
   set,
   clearByName,
-  flush: () =>
-    Platform.OS === 'android' ? CookieManagerNative.flush() : Promise.resolve(),
+  flush: (options: AndroidProfileOptions = {}) => {
+    try {
+      const profile = normalizeAndroidProfile(options);
+      return Platform.OS === 'android'
+        ? CookieManagerNative.flush(profile)
+        : Promise.resolve();
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
   removeSessionCookies,
-  setFromResponse: (url: string, cookie: string) =>
-    CookieManagerNative.setFromResponse(url, cookie),
+  setFromResponse: (
+    url: string,
+    cookie: string,
+    options: AndroidProfileOptions = {}
+  ) => {
+    try {
+      return CookieManagerNative.setFromResponse(
+        url,
+        cookie,
+        normalizeAndroidProfile(options)
+      );
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
+  deleteProfile: (profile: string) =>
+    CookieManagerNative.deleteProfile(profile),
+  deleteAllProfiles: () => CookieManagerNative.deleteAllProfiles(),
   /**
    * @deprecated Make the request with `fetch`/Axios and then call `get()`.
    * This upstream-compatible method performs its own GET request.
    */
-  getFromResponse: (url: string) => CookieManagerNative.getFromResponse(url),
+  getFromResponse: (url: string, options: AndroidProfileOptions = {}) => {
+    try {
+      return CookieManagerNative.getFromResponse(
+        url,
+        normalizeAndroidProfile(options)
+      );
+    } catch (error) {
+      return Promise.reject(error);
+    }
+  },
 };
 
 export type {
@@ -374,7 +480,9 @@ export type {
   CookieManagerErrorCode,
   CookieSameSite,
   Cookies,
+  DeleteAllProfilesResult,
   IOSCookieStore,
+  ProfileDeletionFailure,
 };
 export { isCookieManagerError };
 export default CookieManager;

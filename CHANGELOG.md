@@ -13,10 +13,13 @@
 ### Added
 
 - Added `match: 'url'` to `get()` and `getAsArray()` for explicit URL-scoped reads from the iOS WebKit store. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup; older iOS versions or Xcode builds use the compatible domain, path, `Secure`, and expiry filter. Existing reads without the option keep their domain-based WebKit behavior.
+- Added Android `{ profile }` options to cookie reads, writes, cleanup, and `flush()`. The value matches `react-native-webview`'s `<WebView profile={name} />`; explicit profiles reject with `not_supported` when the installed WebView lacks `MULTI_PROFILE`.
+- Added Android `deleteProfile(profile)` and `deleteAllProfiles()` for removing named AndroidX WebView profiles. `deleteAllProfiles()` attempts every named profile and returns separate `deleted` and per-profile `failed` results. Profile WebViews must be unmounted before deletion, and AndroidX may require retrying after a cold launch if a profile remains loaded in memory.
 
 ### Changed
 
-- Updated the default AndroidX WebKit dependency to `1.18.0`. Existing package-specific Gradle, shared `rootProject.ext.webkitVersion`, and Expo overrides remain supported from `1.6.0` onward.
+- Updated the default AndroidX WebKit dependency to `1.18.0`. Profile support raises the minimum package-specific Gradle, shared `rootProject.ext.webkitVersion`, and Expo override to `1.9.0`.
+- Expanded Android `clearAllStores()` to clear cookies from the default profile and all named profiles when `MULTI_PROFILE` is available. It does not delete profile definitions or non-cookie profile data.
 
 ### Template & example
 
@@ -34,10 +37,11 @@
 
 ### Tests
 
-- Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, and preservation of Android WebView cookie policy. CI checks CocoaPods and SwiftPM builds with Xcode 26.2 as well as the latest stable Xcode.
+- Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, Android profile option forwarding, and preservation of Android WebView cookie policy. CI checks CocoaPods and SwiftPM builds with Xcode 26.2 as well as the latest stable Xcode.
 - Kept Android provider coverage explicit: detailed reads use `GET_COOKIE_INFO` when the installed System WebView supports it, while legacy name/value reads and the documented `not_supported` path remain covered for providers without that feature.
 - Extended Expo tarball installation and prebuild checks to cover SDK 58 and the latest SDK, with TypeScript and native cookie round-trip checks in an SDK 58 development build.
 - Added a clean React Native `0.89.0-rc.5` tarball installation smoke covering TypeScript exports, Android autolinking, Codegen, and a native cookie round trip on an emulator.
+- Added Android unit coverage for best-effort profile deletion, instrumentation coverage for named-profile isolation and `clearAllStores()`, and emulator smoke coverage for the example profile API.
 
 ---
 

@@ -31,12 +31,13 @@ public class CookieManagerImpl: NSObject {
     cookieChangeObserver.stop()
   }
 
-  @objc(set:cookie:useWebKit:validate:resolve:reject:)
+  @objc(set:cookie:useWebKit:validate:profile:resolve:reject:)
   public func set(
     url: NSString,
     cookie props: NSDictionary,
     useWebKit: Bool,
     validate: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -80,10 +81,11 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
-  @objc(setFromResponse:cookie:resolve:reject:)
+  @objc(setFromResponse:cookie:profile:resolve:reject:)
   public func setFromResponse(
     url: NSString,
     cookie: String,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -107,9 +109,10 @@ public class CookieManagerImpl: NSObject {
     resolve(true)
   }
 
-  @objc(getFromResponse:resolve:reject:)
+  @objc(getFromResponse:profile:resolve:reject:)
   public func getFromResponse(
     url: NSString,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -148,11 +151,12 @@ public class CookieManagerImpl: NSObject {
     }.resume()
   }
 
-  @objc(get:useWebKit:matchURL:resolve:reject:)
+  @objc(get:useWebKit:matchURL:profile:resolve:reject:)
   public func get(
     url: NSString,
     useWebKit: Bool,
     matchURL: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -171,11 +175,12 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
-  @objc(getAsArray:useWebKit:matchURL:resolve:reject:)
+  @objc(getAsArray:useWebKit:matchURL:profile:resolve:reject:)
   public func getAsArray(
     url: NSString,
     useWebKit: Bool,
     matchURL: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -194,10 +199,11 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
-  @objc(getCookieHeader:useWebKit:resolve:reject:)
+  @objc(getCookieHeader:useWebKit:profile:resolve:reject:)
   public func getCookieHeader(
     url: NSString,
     useWebKit: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -234,9 +240,10 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
-  @objc(clearAll:resolve:reject:)
+  @objc(clearAll:profile:resolve:reject:)
   public func clearAll(
     useWebKit: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -287,11 +294,12 @@ public class CookieManagerImpl: NSObject {
     )
   }
 
-  @objc(clearByName:name:useWebKit:resolve:reject:)
+  @objc(clearByName:name:useWebKit:profile:resolve:reject:)
   public func clearByName(
     url: NSString,
     name: String,
     useWebKit: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -425,8 +433,9 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
-  @objc(flushWithResolve:reject:)
+  @objc(flush:resolve:reject:)
   public func flush(
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -444,10 +453,11 @@ public class CookieManagerImpl: NSObject {
     CookieStoreAccess.clearAll(from: .webKit, completion: completion)
   }
 
-  @objc(removeSessionCookiesWithClearFoundation:clearWebKit:resolve:reject:)
+  @objc(removeSessionCookiesWithClearFoundation:clearWebKit:profile:resolve:reject:)
   public func removeSessionCookies(
     clearFoundation: Bool,
     clearWebKit: Bool,
+    profile: String?,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
@@ -486,6 +496,31 @@ public class CookieManagerImpl: NSObject {
         self.rejectStorageError(error, reject: reject)
       }
     }
+  }
+
+  @objc(deleteProfile:resolve:reject:)
+  public func deleteProfile(
+    profile: String,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    reject(
+      CookieManagerErrorCode.notSupported.rawValue,
+      "Named cookie profiles are only supported on Android",
+      nil
+    )
+  }
+
+  @objc(deleteAllProfilesWithResolve:reject:)
+  public func deleteAllProfiles(
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    reject(
+      CookieManagerErrorCode.notSupported.rawValue,
+      "Named cookie profiles are only supported on Android",
+      nil
+    )
   }
 
   private func loadCookies(

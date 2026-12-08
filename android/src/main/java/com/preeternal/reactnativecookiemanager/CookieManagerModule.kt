@@ -1,10 +1,13 @@
 package com.preeternal.reactnativecookiemanager
 
 import android.os.Build
+import android.os.Looper
 import android.util.Log
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import androidx.webkit.CookieManagerCompat
+import androidx.webkit.Profile
+import androidx.webkit.ProfileStore
 import androidx.webkit.WebViewFeature
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.Arguments
@@ -27,6 +30,8 @@ import java.util.TimeZone
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
 
 @ReactModule(name = CookieManagerModule.NAME)
@@ -46,6 +51,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     cookie: ReadableMap,
     useWebKit: Boolean,
     validate: Boolean,
+    profile: String?,
     promise: Promise
   ) {
     val cookieString = try {
@@ -55,10 +61,17 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return
     }
 
-    addCookies(url, cookieString, promise)
+    val cookieManager = try {
+      getCookieManager(profile)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+      return
+    }
+
+    addCookies(url, cookieString, cookieManager, promise)
   }
 
-  override fun setFromResponse(url: String, cookie: String, promise: Promise) {
+  override fun setFromResponse(url: String, cookie: String, profile: String?, promise: Promise) {
     val parsedUrl = try {
       URL(url)
     } catch (e: Exception) {
@@ -77,13 +90,21 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return
     }
 
-    addCookies(url, cookie, promise)
+    val cookieManager = try {
+      getCookieManager(profile)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+      return
+    }
+
+    addCookies(url, cookie, cookieManager, promise)
   }
 
   override fun getCookies(
     url: String,
     useWebKit: Boolean?,
     matchURL: Boolean?,
+    profile: String?,
     promise: Promise
   ) {
     if (url.isEmpty()) {
@@ -92,9 +113,9 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
 
     try {
-      promise.resolve(createCookieList(readCookies(url)))
+      promise.resolve(createCookieList(readCookies(url, getCookieManager(profile))))
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
   }
 
@@ -102,6 +123,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     url: String,
     useWebKit: Boolean?,
     matchURL: Boolean?,
+    profile: String?,
     promise: Promise
   ) {
     if (url.isEmpty()) {
@@ -110,26 +132,32 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
 
     try {
-      promise.resolve(createCookieArray(readCookies(url)))
+      promise.resolve(createCookieArray(readCookies(url, getCookieManager(profile))))
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
   }
 
-  override fun getCookieHeader(url: String, useWebKit: Boolean?, promise: Promise) {
+  override fun getCookieHeader(
+    url: String,
+    useWebKit: Boolean?,
+    profile: String?,
+    promise: Promise
+  ) {
     if (url.isEmpty()) {
       promise.reject(CookieManagerErrorCode.INVALID_URL.value, INVALID_URL_MISSING_HTTP)
       return
     }
 
     try {
-      promise.resolve(readCookieHeader(url) { getCookieManager().getCookie(it) })
+      val cookieManager = getCookieManager(profile)
+      promise.resolve(readCookieHeader(url) { cookieManager.getCookie(it) })
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
   }
 
-  override fun getFromResponse(url: String, promise: Promise) {
+  override fun getFromResponse(url: String, profile: String?, promise: Promise) {
     val parsedUrl = try {
       URL(url)
     } catch (e: Exception) {
@@ -142,8 +170,15 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return
     }
 
+    val cookieManager = try {
+      getCookieManager(profile)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+      return
+    }
+
     NETWORK_EXECUTOR.execute {
-      fetchResponseCookies(parsedUrl, promise)
+      fetchResponseCookies(parsedUrl, cookieManager, promise)
     }
   }
 
@@ -155,16 +190,22 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     promise.reject(CookieManagerErrorCode.NOT_SUPPORTED.value, GET_ALL_NOT_SUPPORTED)
   }
 
-  override fun clearByName(url: String, name: String, useWebKit: Boolean?, promise: Promise) {
+  override fun clearByName(
+    url: String,
+    name: String,
+    useWebKit: Boolean?,
+    profile: String?,
+    promise: Promise
+  ) {
     if (url.isEmpty()) {
       promise.reject(CookieManagerErrorCode.INVALID_URL.value, INVALID_URL_MISSING_HTTP)
       return
     }
 
     val cookieManager = try {
-      getCookieManager()
+      getCookieManager(profile)
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
       return
     }
 
@@ -203,58 +244,203 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  override fun clearAll(useWebKit: Boolean?, promise: Promise) {
-    clearAllCookies(promise, returnRemovalResult = true)
+  override fun clearAll(useWebKit: Boolean?, profile: String?, promise: Promise) {
+    clearAllCookies(profile, promise, returnRemovalResult = true)
   }
 
   override fun clearAllStores(promise: Promise) {
-    clearAllCookies(promise, returnRemovalResult = false)
+    clearAllCookieStores(promise)
   }
 
-  private fun clearAllCookies(promise: Promise, returnRemovalResult: Boolean) {
+  private fun clearAllCookies(
+    profile: String?,
+    promise: Promise,
+    returnRemovalResult: Boolean
+  ) {
     try {
-      val cookieManager = getCookieManager()
-      cookieManager.removeAllCookies { removed ->
-        val result = if (returnRemovalResult) removed else true
-        flushAndResolve(cookieManager, result, promise)
-      }
+      clearCookieManagers(
+        managers = listOf(getCookieManager(profile)),
+        returnRemovalResult = returnRemovalResult,
+        promise = promise
+      )
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
   }
 
-  override fun flush(promise: Promise) {
+  private fun clearAllCookieStores(promise: Promise) {
     try {
-      getCookieManager().flush()
+      val managers = getAllCookieManagers()
+      clearCookieManagers(managers, returnRemovalResult = false, promise = promise)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+    }
+  }
+
+  override fun flush(profile: String?, promise: Promise) {
+    try {
+      getCookieManager(profile).flush()
       promise.resolve(true)
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
   }
 
   override fun removeSessionCookies(
     iosClearFoundation: Boolean,
     iosClearWebKit: Boolean,
+    profile: String?,
     promise: Promise
   ) {
     try {
-      val cookieManager = getCookieManager()
+      val cookieManager = getCookieManager(profile)
       cookieManager.removeSessionCookies {
         flushAndResolve(cookieManager, it, promise)
       }
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
   }
 
-  private fun addCookies(url: String, cookieString: String, promise: Promise) {
+  override fun deleteProfile(profile: String, promise: Promise) {
+    if (profile.isEmpty()) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, INVALID_PROFILE_NAME)
+      return
+    }
+
     try {
-      val cookieManager = getCookieManager()
+      val deleted = runOnUiQueueAndWait {
+        profileStore().deleteProfile(profile)
+      }
+      promise.resolve(deleted)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+    }
+  }
+
+  override fun deleteAllProfiles(promise: Promise) {
+    try {
+      val result = runOnUiQueueAndWait {
+        val store = profileStore()
+        val deletion = collectProfileDeletions(
+          profileNames = store.getAllProfileNames(),
+          defaultProfileName = Profile.DEFAULT_PROFILE_NAME
+        ) { name ->
+          try {
+            if (store.deleteProfile(name)) {
+              ProfileDeletionAttempt.Deleted
+            } else {
+              ProfileDeletionAttempt.Failed(
+                code = CookieManagerErrorCode.STORAGE_ERROR.value,
+                message = PROFILE_DELETE_NOT_ACCEPTED
+              )
+            }
+          } catch (e: Exception) {
+            ProfileDeletionAttempt.Failed(
+              code = cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR),
+              message = e.message ?: PROFILE_DELETE_FAILED
+            )
+          }
+        }
+
+        val deletedProfiles = Arguments.createArray()
+        deletion.deleted.forEach(deletedProfiles::pushString)
+        val failedProfiles = Arguments.createArray()
+        deletion.failed.forEach { failure ->
+          failedProfiles.pushMap(
+            createProfileDeletionFailure(
+              failure.profile,
+              failure.code,
+              failure.message
+            )
+          )
+        }
+
+        Arguments.createMap().apply {
+          putArray("deleted", deletedProfiles)
+          putArray("failed", failedProfiles)
+        }
+      }
+      promise.resolve(result)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+    }
+  }
+
+  private fun createProfileDeletionFailure(
+    profile: String,
+    code: String,
+    message: String
+  ): WritableMap = Arguments.createMap().apply {
+    putString("profile", profile)
+    putString("code", code)
+    putString("message", message)
+  }
+
+  private fun addCookies(
+    url: String,
+    cookieString: String,
+    cookieManager: CookieManager,
+    promise: Promise
+  ) {
+    try {
       cookieManager.setCookie(url, cookieString) {
         flushAndResolve(cookieManager, it, promise)
       }
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+    }
+  }
+
+  private fun clearCookieManagers(
+    managers: List<CookieManager>,
+    returnRemovalResult: Boolean,
+    promise: Promise
+  ) {
+    if (managers.isEmpty()) {
+      promise.resolve(if (returnRemovalResult) false else true)
+      return
+    }
+
+    val remaining = AtomicInteger(managers.size)
+    val anyRemoved = AtomicBoolean(false)
+    val settled = AtomicBoolean(false)
+    val firstError = AtomicReference<Throwable?>(null)
+
+    fun finishIfDone() {
+      if (remaining.get() != 0 || !settled.compareAndSet(false, true)) {
+        return
+      }
+
+      firstError.get()?.let { error ->
+        promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, error)
+        return
+      }
+
+      PERSISTENCE_EXECUTOR.execute {
+        try {
+          managers.forEach { it.flush() }
+          promise.resolve(if (returnRemovalResult) anyRemoved.get() else true)
+        } catch (e: Exception) {
+          promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+        }
+      }
+    }
+
+    managers.forEach { cookieManager ->
+      try {
+        cookieManager.removeAllCookies { removed ->
+          if (removed == true) {
+            anyRemoved.set(true)
+          }
+          remaining.decrementAndGet()
+          finishIfDone()
+        }
+      } catch (e: Exception) {
+        firstError.compareAndSet(null, e)
+        remaining.decrementAndGet()
+        finishIfDone()
+      }
     }
   }
 
@@ -273,8 +459,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  private fun readCookies(url: String): List<ParsedCookie> {
-    val cookieManager = getCookieManager()
+  private fun readCookies(url: String, cookieManager: CookieManager): List<ParsedCookie> {
     val cookieHeaders = readCookieHeaders(
       supportsDetailedRead = WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO),
       detailedReader = { CookieManagerCompat.getCookieInfo(cookieManager, url) },
@@ -320,6 +505,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
   private fun fetchResponseCookies(
     url: URL,
+    cookieManager: CookieManager,
     promise: Promise
   ) {
     var currentUrl = url
@@ -337,7 +523,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
           connection.readTimeout = FETCH_TIMEOUT_MILLISECONDS
 
           val requestCookieHeader = try {
-            getCookieManager().getCookie(currentUrl.toString())
+            cookieManager.getCookie(currentUrl.toString())
           } catch (e: Exception) {
             throw CookieManagerException(
               CookieManagerErrorCode.STORAGE_ERROR,
@@ -362,7 +548,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
             // Apply redirect cookies before selecting cookies for the next URL.
             // The callback confirms that WebView's cookie store has been updated.
-            storeResponseCookiesAndWait(currentUrl, setCookieHeaders)
+            storeResponseCookiesAndWait(currentUrl, setCookieHeaders, cookieManager)
             storedRedirectCookies = storedRedirectCookies || setCookieHeaders.isNotEmpty()
             currentUrl = redirectUrl
             redirectCount += 1
@@ -375,6 +561,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
               currentUrl,
               setCookieHeaders,
               responseCookies,
+              cookieManager,
               shouldFlush = storedRedirectCookies || setCookieHeaders.isNotEmpty(),
               promise = promise
             )
@@ -412,7 +599,11 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     return redirectUrl
   }
 
-  private fun storeResponseCookiesAndWait(url: URL, headers: List<String>) {
+  private fun storeResponseCookiesAndWait(
+    url: URL,
+    headers: List<String>,
+    cookieManager: CookieManager
+  ) {
     if (headers.isEmpty()) {
       return
     }
@@ -422,7 +613,6 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
     reactApplicationContext.runOnUiQueueThread {
       try {
-        val cookieManager = getCookieManager()
         for (header in headers) {
           try {
             cookieManager.setCookie(url.toString(), header) {
@@ -506,6 +696,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     responseUrl: URL,
     headers: List<String>,
     cookies: List<ResponseCookie>,
+    cookieManager: CookieManager,
     shouldFlush: Boolean,
     promise: Promise
   ) {
@@ -517,7 +708,6 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
     var settled = false
     try {
-      val cookieManager = getCookieManager()
       if (headers.isEmpty()) {
         flushAndResolve(cookieManager, result, promise)
         return
@@ -700,10 +890,87 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     )
   }
 
-  private fun getCookieManager(): CookieManager {
+  private fun getCookieManager(profile: String?): CookieManager {
     // CookieManager's acceptance flag is application-wide state. Reading or
     // clearing the shared store must not override a policy chosen by the app.
-    return CookieManager.getInstance()
+    if (profile.isNullOrEmpty()) {
+      return CookieManager.getInstance()
+    }
+
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+      throw CookieManagerException(
+        CookieManagerErrorCode.NOT_SUPPORTED,
+        PROFILE_NOT_SUPPORTED
+      )
+    }
+
+    return runOnUiQueueAndWait {
+      profileStore().getOrCreateProfile(profile).cookieManager
+    }
+  }
+
+  private fun getAllCookieManagers(): List<CookieManager> {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+      return listOf(CookieManager.getInstance())
+    }
+
+    return runOnUiQueueAndWait {
+      val store = profileStore()
+      store.getAllProfileNames().mapNotNull { name ->
+        if (name == Profile.DEFAULT_PROFILE_NAME) {
+          CookieManager.getInstance()
+        } else {
+          store.getProfile(name)?.cookieManager
+        }
+      }
+    }
+  }
+
+  private fun profileStore(): ProfileStore {
+    if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) {
+      throw CookieManagerException(
+        CookieManagerErrorCode.NOT_SUPPORTED,
+        PROFILE_NOT_SUPPORTED
+      )
+    }
+    return ProfileStore.getInstance()
+  }
+
+  private fun <T> runOnUiQueueAndWait(action: () -> T): T {
+    if (Looper.myLooper() == Looper.getMainLooper() ||
+      reactApplicationContext.isOnUiQueueThread
+    ) {
+      return action()
+    }
+
+    val latch = CountDownLatch(1)
+    val result = AtomicReference<T?>(null)
+    val error = AtomicReference<Throwable?>(null)
+    reactApplicationContext.runOnUiQueueThread {
+      try {
+        result.set(action())
+      } catch (throwable: Throwable) {
+        error.set(throwable)
+      } finally {
+        latch.countDown()
+      }
+    }
+
+    if (!latch.await(PROFILE_OPERATION_TIMEOUT_MILLISECONDS, TimeUnit.MILLISECONDS)) {
+      throw CookieManagerException(
+        CookieManagerErrorCode.STORAGE_ERROR,
+        PROFILE_OPERATION_TIMEOUT
+      )
+    }
+
+    error.get()?.let { throwable ->
+      throw if (throwable is Exception) throwable else RuntimeException(throwable)
+    }
+
+    return result.get() ?: throw CookieManagerException(
+      CookieManagerErrorCode.STORAGE_ERROR,
+      PROFILE_OPERATION_FAILED
+    )
   }
 
   private fun isEmpty(value: String?): Boolean {
@@ -766,12 +1033,24 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     private const val GET_ALL_NOT_SUPPORTED = "Get all cookies not supported for Android (iOS only)"
     private const val CLEAR_BY_NAME_NOT_SUPPORTED =
       "clearByName requires GET_COOKIE_INFO support from the device's Android System WebView provider"
+    private const val PROFILE_NOT_SUPPORTED =
+      "Android WebView profiles require MULTI_PROFILE support from the device's System WebView provider"
+    private const val INVALID_PROFILE_NAME = "The Android WebView profile name must not be empty"
+    private const val PROFILE_OPERATION_TIMEOUT =
+      "Timed out while accessing the Android WebView profile store"
+    private const val PROFILE_OPERATION_FAILED =
+      "Unable to access the Android WebView profile store"
+    private const val PROFILE_DELETE_NOT_ACCEPTED =
+      "AndroidX did not accept deletion for this profile"
+    private const val PROFILE_DELETE_FAILED =
+      "Unable to delete this Android WebView profile"
     private const val INVALID_DOMAINS =
       "Cookie URL host %s and domain %s mismatched. The cookie won't set correctly."
     private const val FETCH_TIMEOUT_MILLISECONDS = 60_000
     private const val MAX_REDIRECTS = 20
     private const val HTTP_TEMPORARY_REDIRECT = 307
     private const val HTTP_PERMANENT_REDIRECT = 308
+    private const val PROFILE_OPERATION_TIMEOUT_MILLISECONDS = 15_000L
 
     private val USES_LEGACY_STORE = Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP
     private val HTTP_ONLY_SUPPORTED = Build.VERSION.SDK_INT >= Build.VERSION_CODES.N

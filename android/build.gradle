@@ -55,13 +55,13 @@ def webkitVersionParts = [
 def webkitVersionSuffix = webkitVersionMatch.group(4)
 def webkitVersionIsTooOld =
   webkitVersionParts[0] < 1 ||
-    (webkitVersionParts[0] == 1 && webkitVersionParts[1] < 6) ||
-    (webkitVersionParts == [1, 6, 0] && webkitVersionSuffix.startsWith("-"))
+    (webkitVersionParts[0] == 1 && webkitVersionParts[1] < 9) ||
+    (webkitVersionParts == [1, 9, 0] && webkitVersionSuffix.startsWith("-"))
 
 if (webkitVersionIsTooOld) {
   throw new GradleException(
     "AndroidX WebKit ${cookieManagerWebkitVersion} is unsupported; " +
-      "@preeternal/react-native-cookie-manager requires 1.6.0 or newer"
+      "@preeternal/react-native-cookie-manager requires 1.9.0 or newer"
   )
 }
 
