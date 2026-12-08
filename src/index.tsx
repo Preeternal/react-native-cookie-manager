@@ -458,8 +458,15 @@ const CookieManager = {
     CookieManagerNative.deleteProfile(profile),
   deleteAllProfiles: () => CookieManagerNative.deleteAllProfiles(),
   /**
-   * @deprecated Make the request with `fetch`/Axios and then call `get()`.
-   * This upstream-compatible method performs its own GET request.
+   * @deprecated Retained for compatibility. For default-store flows, make the
+   * request with your HTTP client, then read cookies with `get()`.
+   *
+   * Standard Fetch/Axios do not use named Android profiles; those require
+   * profile-aware networking integration. This method performs its own GET
+   * using the selected Android profile (Foundation on iOS), follows redirects,
+   * and returns final-response cookies only, without body/status or custom
+   * method, headers, timeout, or cancellation. Calling it after another
+   * request makes a second request; it does not bind that request to a profile.
    */
   getFromResponse: (url: string, options: AndroidProfileOptions = {}) => {
     try {

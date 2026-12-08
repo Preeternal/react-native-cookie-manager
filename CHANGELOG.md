@@ -2,7 +2,13 @@
 
 ---
 
-## v7.0.1 (Unreleased) — iOS WebKit reliability & Android fixes
+## v7.1.0 (Unreleased) — Expanded cookie-store management
+
+### Upgrading from v7.0.x
+
+- Rebuild the native app after updating. CocoaPods users should run `pod install`; Expo users need a new development build.
+- **Review logout cleanup:** Android `clearAllStores()` now clears cookies in the default profile and every named profile. Use `clearAll()` for default-profile-only cleanup, or `clearAll({ profile })` for one named profile.
+- **Update old AndroidX WebKit overrides:** the minimum is now `1.9.0` (previously `1.6.0`); the default is `1.18.0`. Remove an older override or raise it in Gradle / the Expo plugin. This applies even when the app does not use profiles.
 
 ### Android / AGP
 
@@ -13,7 +19,7 @@
 ### Added
 
 - Added `match: 'url'` to `get()` and `getAsArray()` for explicit URL-scoped reads from the iOS WebKit store. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup; older iOS versions or Xcode builds use the compatible domain, path, `Secure`, and expiry filter. Existing reads without the option keep their domain-based WebKit behavior.
-- Added Android `{ profile }` options to cookie reads, writes, cleanup, and `flush()`. The value matches `react-native-webview`'s `<WebView profile={name} />`; explicit profiles reject with `not_supported` when the installed WebView lacks `MULTI_PROFILE`.
+- Added Android `{ profile }` options to cookie reads, writes, cleanup, and `flush()`. The value matches `react-native-webview`'s `<WebView profile={name} />`; explicit profiles reject with `not_supported` when the installed WebView lacks `MULTI_PROFILE`. Queued profile operations are cancelled on timeout; operations already started return their actual result. React Native Fetch/Axios continue to use the default store; named-profile cookies are not migrated or shared automatically.
 - Added Android `deleteProfile(profile)` and `deleteAllProfiles()` for removing named AndroidX WebView profiles. `deleteAllProfiles()` attempts every named profile and returns separate `deleted` and per-profile `failed` results. Profile WebViews must be unmounted before deletion, and AndroidX may require retrying after a cold launch if a profile remains loaded in memory.
 
 ### Changed
@@ -37,11 +43,8 @@
 
 ### Tests
 
-- Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, Android profile option forwarding, and preservation of Android WebView cookie policy. CI checks CocoaPods and SwiftPM builds with Xcode 26.2 as well as the latest stable Xcode.
-- Kept Android provider coverage explicit: detailed reads use `GET_COOKIE_INFO` when the installed System WebView supports it, while legacy name/value reads and the documented `not_supported` path remain covered for providers without that feature.
-- Extended Expo tarball installation and prebuild checks to cover SDK 58 and the latest SDK, with TypeScript and native cookie round-trip checks in an SDK 58 development build.
-- Added a clean React Native `0.89.0-rc.5` tarball installation smoke covering TypeScript exports, Android autolinking, Codegen, and a native cookie round trip on an emulator.
-- Added Android unit coverage for best-effort profile deletion, instrumentation coverage for named-profile isolation and `clearAllStores()`, and emulator smoke coverage for the example profile API.
+- Added regression and native integration tests for the new features and fixes, including Android profile isolation and deletion.
+- Expanded installation and build checks for React Native `0.88.2`, `0.89.0-rc.5`, Expo SDK 58, CocoaPods, and SwiftPM.
 
 ---
 

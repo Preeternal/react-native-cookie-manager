@@ -89,6 +89,23 @@ async function runAndroidProfileSmoke(): Promise<void> {
     deletion.deleted.every((profile) => profile !== 'Default'),
     'deleteAllProfiles() attempted to delete the default profile'
   );
+  assert(
+    deletion.failed.every(
+      (failure) =>
+        failure.profile !== 'Default' &&
+        typeof failure.code === 'string' &&
+        failure.code.length > 0 &&
+        typeof failure.message === 'string' &&
+        failure.message.length > 0
+    ),
+    'deleteAllProfiles() returned an invalid failure diagnostic'
+  );
+  for (const profile of [profileA, profileB]) {
+    const count =
+      deletion.deleted.filter((name) => name === profile).length +
+      deletion.failed.filter((failure) => failure.profile === profile).length;
+    assert(count === 1, `Expected exactly one deletion result for ${profile}`);
+  }
 }
 
 export default function App() {

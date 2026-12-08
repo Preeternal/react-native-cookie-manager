@@ -75,6 +75,18 @@ class CookieManagerProfileTest {
     assertNotNull(failed)
     assertFalse(containsString(deleted, "Default"))
     assertFalse(containsProfile(failed, "Default"))
+    for (profile in listOf(profileA, profileB)) {
+      val successes = (0 until deleted!!.size()).count { deleted.getString(it) == profile }
+      val failures = (0 until failed!!.size()).count {
+        failed.getMap(it)?.getString("profile") == profile
+      }
+      assertEquals("Each profile must have exactly one result: $profile", 1, successes + failures)
+    }
+    for (index in 0 until failed!!.size()) {
+      val failure = failed.getMap(index)!!
+      assertFalse(failure.getString("code").isNullOrBlank())
+      assertFalse(failure.getString("message").isNullOrBlank())
+    }
   }
 
   private fun clearAllStores() {

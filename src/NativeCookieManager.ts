@@ -72,8 +72,11 @@ export interface Spec extends TurboModule {
     profile?: string
   ): Promise<string>;
   /**
-   * @deprecated Make the request with `fetch`/Axios and then call `get()`.
-   * The native name is retained for upstream API compatibility.
+   * @deprecated Retained for compatibility. For default-store flows, use your
+   * HTTP client followed by `get()`. Standard Fetch/Axios do not use named
+   * Android profiles; those require profile-aware networking integration.
+   * This method makes its own GET and returns final-response cookies only.
+   * Calling it after another request makes a second request.
    */
   getFromResponse(url: string, profile?: string): Promise<Cookies>;
   clearAll(useWebKit?: boolean, profile?: string): Promise<boolean>;

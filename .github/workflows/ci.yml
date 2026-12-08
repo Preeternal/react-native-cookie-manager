@@ -445,9 +445,8 @@ jobs:
           profile: pixel_2
           emulator-options: -no-window -no-audio -no-boot-anim
           disable-animations: true
-          script: |
-            cd "$GITHUB_WORKSPACE/example/android"
-            ./gradlew connectedDebugAndroidTest --no-daemon --console=plain
+          working-directory: example/android
+          script: ./gradlew connectedDebugAndroidTest --no-daemon --console=plain
 
   build-ios:
     name: iOS CocoaPods (Xcode ${{ matrix.xcode }})

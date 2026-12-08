@@ -943,33 +943,10 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return action()
     }
 
-    val latch = CountDownLatch(1)
-    val result = AtomicReference<T?>(null)
-    val error = AtomicReference<Throwable?>(null)
-    reactApplicationContext.runOnUiQueueThread {
-      try {
-        result.set(action())
-      } catch (throwable: Throwable) {
-        error.set(throwable)
-      } finally {
-        latch.countDown()
-      }
-    }
-
-    if (!latch.await(PROFILE_OPERATION_TIMEOUT_MILLISECONDS, TimeUnit.MILLISECONDS)) {
-      throw CookieManagerException(
-        CookieManagerErrorCode.STORAGE_ERROR,
-        PROFILE_OPERATION_TIMEOUT
-      )
-    }
-
-    error.get()?.let { throwable ->
-      throw if (throwable is Exception) throwable else RuntimeException(throwable)
-    }
-
-    return result.get() ?: throw CookieManagerException(
-      CookieManagerErrorCode.STORAGE_ERROR,
-      PROFILE_OPERATION_FAILED
+    return awaitProfileOperation(
+      timeoutMilliseconds = PROFILE_OPERATION_TIMEOUT_MILLISECONDS,
+      dispatch = { work -> reactApplicationContext.runOnUiQueueThread { work() } },
+      action = action
     )
   }
 
@@ -1036,10 +1013,6 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     private const val PROFILE_NOT_SUPPORTED =
       "Android WebView profiles require MULTI_PROFILE support from the device's System WebView provider"
     private const val INVALID_PROFILE_NAME = "The Android WebView profile name must not be empty"
-    private const val PROFILE_OPERATION_TIMEOUT =
-      "Timed out while accessing the Android WebView profile store"
-    private const val PROFILE_OPERATION_FAILED =
-      "Unable to access the Android WebView profile store"
     private const val PROFILE_DELETE_NOT_ACCEPTED =
       "AndroidX did not accept deletion for this profile"
     private const val PROFILE_DELETE_FAILED =

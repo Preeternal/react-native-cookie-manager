@@ -97,7 +97,7 @@ Native 0.88 release notes](https://reactnative.dev/blog/2026/10/19/react-native-
 
 ### After a network request
 
-React Native stores response cookies automatically. Make the request with your HTTP client, then read cookies matching the URL:
+React Native networking stores response cookies automatically in the default Android profile or iOS Foundation store. Make the request with your HTTP client, then read cookies matching the URL:
 
 ```ts
 import CookieManager from '@preeternal/react-native-cookie-manager';
@@ -110,9 +110,9 @@ const cookies = await CookieManager.get(url);
 
 Standard React Native networking handles cookies by default. Credentials options are only needed if your client configuration explicitly disables cookie handling. `get()` only reads the native cookie store; it does not make a request.
 
-If a custom client or Axios adapter does not use React Native's native cookie handling, `getCookieHeader(url)` returns a ready-to-use `Cookie` request-header value. Do not add it to standard Fetch/Axios requests, where native networking already attaches cookies.
+If a custom HTTP client does not use native cookie handling, `getCookieHeader(url)` provides a `Cookie` request-header value. Standard Fetch/Axios already handle default-store cookies. On Android, use the default store when WebView and native requests need the same cookie session; named profiles isolate WebView sessions and do not configure native networking.
 
-The upstream-compatible `getFromResponse(url, options?)` remains available but is deprecated: it performs a separate GET, follows redirects, and updates the selected Android profile when provided, without request options for headers, authentication, timeout, or cancellation. Prefer the flow above to avoid a duplicate request and its side effects.
+`getFromResponse(url, options?)` is deprecated and retained for compatibility; no removal version is scheduled. It performs its own GET and returns final-response cookies only, without body/status or configurable method, headers, timeout, or cancellation. It uses the selected Android profile or iOS Foundation store. **Calling it after Fetch/Axios makes a second request; it does not bind the first request to a profile.** For default-store requests, use your HTTP client followed by `get()`. For named profiles, standard Fetch/Axios + `get(url, { profile })` is not equivalent: the request still uses default-store cookies.
 
 ### Manage the cookie store
 
@@ -175,11 +175,6 @@ const profileCookies = await CookieManager.get('https://example.com', {
 });
 await CookieManager.clearAll({ profile });
 
-// Delete the profile and its profile-scoped data after its WebViews are unmounted
-await CookieManager.deleteProfile(profile);
-const profileDeletion = await CookieManager.deleteAllProfiles();
-// { deleted: ['account-a'], failed: [{ profile, code, message }] }
-
 // Remove session cookies from both iOS stores; the default Android profile
 await CookieManager.removeSessionCookies();
 await CookieManager.removeSessionCookies({ iosCookieStore: 'both' }); // explicit equivalent
@@ -187,6 +182,36 @@ await CookieManager.removeSessionCookies({ iosCookieStore: 'both' }); // explici
 // iOS: limit session cleanup to one store when needed
 await CookieManager.removeSessionCookies({ iosCookieStore: 'webKit' });
 ```
+
+### Android profiles and deletion
+
+Use `profile` with a `react-native-webview` version that supports `<WebView profile={name} />` on Android. CookieManager and the WebView must use the same name. The installed System WebView must support `MULTI_PROFILE`; an explicit profile request rejects with `not_supported` otherwise. Omitting `profile` or passing an empty string selects the default profile. iOS ignores the option.
+
+Use named profiles for isolated WebView sessions, such as separate accounts inside WebViews. For a shared WebView + native networking cookie session, keep the default profile. Fetch/Axios use the default Android cookie store, including when called through TanStack Query or RTK Query; existing cookies are not copied into a named profile.
+
+Named-profile native requests require integration in the HTTP transport. Attaching `getCookieHeader(url, { profile })` alone is insufficient: the transport must also isolate default-store cookies, preserve all `Set-Cookie` headers, and handle cookies throughout redirects. This library provides cookie-store access, not a Fetch/Axios profile adapter. Avoid temporarily copying profile cookies into the default store: concurrent requests can mix sessions.
+
+After unmounting all WebViews using a profile, request deletion by name, or attempt all named profiles:
+
+```ts
+// Android only. true: deletion accepted; false: profile did not exist.
+const deleted = await CookieManager.deleteProfile('account-a');
+
+// Alternative: attempt all named profiles and inspect every result.
+const result = await CookieManager.deleteAllProfiles();
+console.log('Deletion accepted:', result.deleted);
+for (const failure of result.failed) {
+  console.warn(failure.profile, failure.code, failure.message);
+}
+```
+
+The default profile cannot be deleted. Use `clearAll()` to clear its cookies. Profile deletion includes profile-scoped data beyond cookies, while `clearAllStores()` only clears cookies and preserves profile definitions.
+
+`deleteAllProfiles()` resolves even when individual profiles fail; each attempted name appears exactly once in `deleted` or `failed`. An empty store returns `{ deleted: [], failed: [] }`. Platform/feature errors or failure to enumerate profiles reject the Promise. On iOS both deletion methods reject with `not_supported`. Deletion accepted by AndroidX may finish on disk asynchronously.
+
+AndroidX can refuse to delete profiles with live WebViews or profiles loaded into memory. Unmounting is required but may not be sufficient. Persist the failed names and retry `deleteProfile(name)` after a cold launch **before** accessing those profiles. Reading, writing, and `clearAllStores()` can load profiles into memory, so do not clear their cookies first solely as a prerequisite for deletion.
+
+If a profile operation waits in the UI queue for 15 seconds, it is cancelled and rejects with `storage_error`; the cancelled work will not run later. Once the native profile operation starts, CookieManager waits for its actual result instead of reporting a timeout while deletion is still in progress.
 
 ### Observe iOS cookie-store changes
 
@@ -327,17 +352,17 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | **`flush(options?)`**: `Promise<void>` | iOS, Android | Explicit Android persistence barrier for the selected profile or default store. Mutations already flush automatically; this method is a no-op on iOS. |
 | **`removeSessionCookies(options?)`**: `Promise<boolean>` | iOS, Android | Removes session cookies from the selected Android profile or default store; includes both iOS stores by default. |
 | **`setFromResponse(url, cookieHeader, options?)`**: `Promise<boolean>` | iOS, Android | Imports one raw `Set-Cookie` header value; `{ profile }` selects the Android profile. |
-| **`getFromResponse(url, options?)`**: `Promise<Cookies>` | iOS, Android | Deprecated GET that reads and updates the selected Android profile when provided. |
+| **`getFromResponse(url, options?)`**: `Promise<Cookies>` | iOS, Android | Deprecated compatibility GET using the selected Android profile or iOS Foundation store. Returns final-response cookies; calling it after another request makes a second request. |
 | **`deleteProfile(profile)`**: `Promise<boolean>` | Android | Deletes one named profile and its profile-scoped data. The profile's WebViews must be unmounted first. |
 | **`deleteAllProfiles()`**: `Promise<DeleteAllProfilesResult>` | Android | Attempts every named profile and reports `deleted` and per-profile `failed` results. The default profile is preserved. |
 
-All store-selecting methods accept the same optional `{ iosCookieStore, profile }` object. `profile` is Android-only and uses the exact name passed to `<WebView profile={name} />`; iOS ignores it. `iosCookieStore` is iOS-only; Android ignores it. Omitting `profile` selects Android's default profile. A non-empty profile name is created on first use when `MULTI_PROFILE` is supported. If an explicit profile is requested on an unsupported Android WebView, the library rejects with `not_supported` rather than silently using the default profile.
+`set()`, `get()`, `getAsArray()`, `getCookieHeader()`, `clearAll()`, and `clearByName()` accept `{ iosCookieStore, profile }`. On iOS, omitting `iosCookieStore` selects Foundation and `profile` is ignored. On Android, `iosCookieStore` is ignored and `profile` selects the named WebView store; omission selects default. `setFromResponse()`, `getFromResponse()`, and `flush()` accept `{ profile }`; their existing iOS behavior is unchanged. `getAll()` and `getAllAsArray()` remain iOS-only. `clearAllStores()` always targets all accessible stores and accepts no selector.
 
 The legacy positional `useWebKit` overloads remain available throughout v7 but are deprecated; replace `true` with `{ iosCookieStore: 'webKit' }` and `false` with `{ iosCookieStore: 'foundation' }` or omitted options. On iOS each call selects one store and never combines them.
 
 `removeSessionCookies()` clears both iOS stores by default. Pass `{ iosCookieStore: 'both' }` to state that scope explicitly, or select `'foundation'` / `'webKit'` to limit cleanup to one store. On Android, pass `{ profile }` to target a named profile.
 
-`deleteProfile()` is stronger than cookie cleanup: it requests deletion of the AndroidX profile and its profile-scoped data, not only cookies. AndroidX can reject deletion while a WebView is still associated with the profile or while the profile remains loaded in memory. The application must unmount all WebViews using that profile before calling the method. If the provider still rejects the deletion, handle `storage_error` and retry after a cold app launch. Deletion may be asynchronous on disk even after the Promise resolves. `deleteAllProfiles()` applies the same restriction to every named profile, continues after an individual profile fails, and resolves with `{ deleted, failed }`. Retry only the profiles listed in `failed`.
+For profile deletion results, unmounting requirements, and retries after a cold launch, see [Android profiles and deletion](#android-profiles-and-deletion).
 
 On Android, `clearByName()` relies on `GET_COOKIE_INFO` support in the device's Android System WebView provider. It rejects with `not_supported` on devices with an older provider. The method clears every same-name domain/path variant visible to the supplied URL. A cookie restricted to `/account` is not visible from a `/` URL, so use a matching path (and multiple calls for unrelated paths). On iOS, the method clears same-domain variants across all paths in the selected store.
 
@@ -373,11 +398,11 @@ try {
 | `domain_mismatch` | The cookie domain does not match the URL host or one of its parent domains. |
 | `not_supported` | The requested capability is unavailable on this platform or native provider. |
 | `storage_error` | The native cookie store could not complete a read, write, deletion, or persistence operation. |
-| `network_error` | The deprecated `getFromResponse()` request failed. No other method performs network I/O. |
+| `network_error` | The `getFromResponse()` request failed. No other method performs network I/O. |
 
 The human-readable `message` and any native `cause` are diagnostic details and are not stable API. Do not branch on their contents.
 
-v7 does not add a global HTTP(S)-only check to every store operation. URL acceptance otherwise remains delegated to the platform store for compatibility with v6. The deprecated network method still requires an HTTP(S) URL.
+v7 does not add a global HTTP(S)-only check to every store operation. URL acceptance otherwise remains delegated to the platform store for compatibility with v6. `getFromResponse()` requires an HTTP(S) URL.
 
 ### Cookie shape
 
@@ -449,11 +474,14 @@ On Android, metadata is populated when the device's Android System WebView provi
 - `getCookieHeader(url, { iosCookieStore: 'webKit' })` filters cookies from the WebKit store by domain, path, `Secure`, and expiry. A URL alone cannot reproduce WebKit's `SameSite`, partition, or third-party request context, so do not treat it as the exact header of an embedded WebView request.
 - `get()` and `getAsArray()` keep their existing WebKit domain-based behavior by default. Pass `{ iosCookieStore: 'webKit', match: 'url' }` to read cookies applicable to the supplied URL, including domain, path, `Secure`, and expiry matching. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup. Older iOS versions or builds made with Xcode 26 use the compatible local filter, including when such a build runs on iOS 27. Foundation and Android already use URL-scoped reads, so the option does not change their behavior.
 - `match: 'url'` is a specialized option and is usually unnecessary. Omit it for ordinary store inspection; use it when you need to know which WebKit cookies are applicable to one exact URL before a request or WebView navigation.
-- Use `clearAllStores()` when logout must clear cookies from every app-accessible store. On Android this includes the default profile and all named profiles when `MULTI_PROFILE` is supported; it does not delete profile definitions or other profile data. The library cannot access a non-persistent or custom store owned by a specific WebView.
-- On Android the flag is ignored; WebView and native use the same store.
+- Use `clearAllStores()` when logout must clear both iOS stores. The library cannot access a non-persistent or custom store owned by a specific WebView.
+
+### Android incognito and authenticated requests
 
 > [!WARNING]
-> On Android, an unprofiled `react-native-webview` with `incognito` can clear the default app-wide cookie store, including cookies used by React Native networking. If authenticated cookies must survive, avoid unprofiled `incognito`. Prefer a named `profile` for the regular authenticated WebView and use the same profile in CookieManager. This protection requires AndroidX WebKit `1.9.0+` and runtime `MULTI_PROFILE` support; on unsupported providers `react-native-webview` falls back to the default profile. Do not use `incognito` with the same persistent profile whose cookies must be preserved. See [react-native-webview#3988](https://github.com/react-native-webview/react-native-webview/issues/3988).
+> On Android, an unprofiled `react-native-webview` with `incognito` can clear the default cookie store, including cookies used by React Native Fetch/Axios. Avoid unprofiled `incognito` when native requests depend on those cookies. See [react-native-webview#3988](https://github.com/react-native-webview/react-native-webview/issues/3988).
+
+Named profiles can isolate WebView cookies from unprofiled incognito cleanup when `MULTI_PROFILE` is supported and the profile is successfully assigned. They do not protect default-store cookies used by Fetch/Axios. For a shared session, keep the default profile and avoid unprofiled `incognito`. Also avoid `incognito` on a named profile whose cookies must survive. On unsupported providers, `react-native-webview` may fall back to default; CookieManager rejects explicit profiles with `not_supported`.
 
 ### AndroidX WebKit version
 
