@@ -1,0 +1,18 @@
+name: Setup Android KVM
+description: Grant the runner access to KVM before starting an Android emulator
+
+runs:
+  using: composite
+  steps:
+    - name: Configure KVM permissions
+      shell: bash
+      run: |
+        set -euxo pipefail
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+        sudo udevadm control --reload-rules
+        sudo udevadm trigger --name-match=kvm
+        # trigger queues events; wait before changing/checking the device node.
+        sudo udevadm settle --timeout=30
+        sudo chmod a+rw /dev/kvm
+        ls -l /dev/kvm
+        test -r /dev/kvm && test -w /dev/kvm

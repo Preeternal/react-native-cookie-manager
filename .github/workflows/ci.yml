@@ -55,6 +55,9 @@ jobs:
       - name: Test Android installation smoke runner
         run: node --test scripts/android-install-smoke.test.mjs
 
+      - name: Test Android KVM setup
+        run: node --test scripts/setup-android-kvm.test.mjs
+
   build-library:
     runs-on: ubuntu-latest
 
@@ -205,12 +208,7 @@ jobs:
 
       - name: Enable KVM for Expo SDK 58 smoke
         if: matrix.name == 'sdk-58'
-        run: |
-          set -euo pipefail
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+        uses: ./.github/actions/setup-android-kvm
 
       - name: Expo SDK 58 development-build smoke test
         if: matrix.name == 'sdk-58'
@@ -334,12 +332,7 @@ jobs:
           ' "$RN_WORK_DIR/react-native-config.json"
 
       - name: Enable KVM for React Native RC smoke
-        run: |
-          set -euo pipefail
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+        uses: ./.github/actions/setup-android-kvm
 
       - name: Run React Native RC native smoke test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
@@ -459,12 +452,7 @@ jobs:
             ${{ runner.os }}-gradle-
 
       - name: Enable KVM for Android profile tests
-        run: |
-          set -euo pipefail
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
-          test -r /dev/kvm && test -w /dev/kvm
+        uses: ./.github/actions/setup-android-kvm
 
       - name: Run Android profile instrumentation tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
