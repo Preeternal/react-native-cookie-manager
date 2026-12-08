@@ -38,8 +38,16 @@ export interface Spec extends TurboModule {
     validate: boolean
   ): Promise<boolean>;
   setFromResponse(url: string, cookie: string): Promise<boolean>;
-  getCookies(url: string, useWebKit?: boolean): Promise<Cookies>;
-  getAsArray(url: string, useWebKit?: boolean): Promise<ReadonlyArray<Cookie>>;
+  getCookies(
+    url: string,
+    useWebKit?: boolean,
+    matchURL?: boolean
+  ): Promise<Cookies>;
+  getAsArray(
+    url: string,
+    useWebKit?: boolean,
+    matchURL?: boolean
+  ): Promise<ReadonlyArray<Cookie>>;
   getCookieHeader(url: string, useWebKit?: boolean): Promise<string>;
   /**
    * @deprecated Make the request with `fetch`/Axios and then call `get()`.

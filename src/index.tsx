@@ -17,6 +17,17 @@ export type IOSCookieStoreOptions = {
   iosCookieStore?: IOSCookieStore;
 };
 
+export type GetCookieOptions = IOSCookieStoreOptions & {
+  /**
+   * Specialized iOS WebKit mode: match cookies against the complete URL,
+   * including domain, path, Secure, and expiry rules. This changes the
+   * legacy domain-only behavior of the iOS WebKit store. Foundation on iOS
+   * and Android already match cookies by URL, so `match: 'url'` is usually
+   * unnecessary there and does not change their results.
+   */
+  match?: 'url';
+};
+
 export type RemoveSessionCookiesOptions = {
   iosCookieStore?: IOSCookieStore | 'both';
 };
@@ -179,6 +190,12 @@ type IOSCookieStoreURLMethod<Result> = {
   (url: string, useWebKit?: boolean): Promise<Result>;
 };
 
+type GetCookieURLMethod<Result> = {
+  (url: string, options?: GetCookieOptions): Promise<Result>;
+  /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
+  (url: string, useWebKit?: boolean): Promise<Result>;
+};
+
 type ClearByName = {
   (
     url: string,
@@ -262,17 +279,56 @@ const clearAll: IOSCookieStoreMethod<boolean> = (optionsOrUseWebKit) =>
     CookieManagerNative.clearAll(useWebKit)
   );
 
-const get: IOSCookieStoreURLMethod<Cookies> = (url, optionsOrUseWebKit) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.getCookies(url, useWebKit)
+const normalizeGetCookieOptions = (
+  optionsOrUseWebKit: GetCookieOptions | boolean | undefined
+): { useWebKit: boolean; matchURL: boolean } => {
+  const useWebKit = normalizeIOSCookieStore(optionsOrUseWebKit);
+
+  if (
+    typeof optionsOrUseWebKit === 'object' &&
+    optionsOrUseWebKit !== null &&
+    !Array.isArray(optionsOrUseWebKit) &&
+    optionsOrUseWebKit.match !== undefined &&
+    optionsOrUseWebKit.match !== 'url'
+  ) {
+    throw createCookieManagerError('invalid_cookie', 'match must be "url"');
+  }
+
+  return {
+    useWebKit,
+    matchURL:
+      typeof optionsOrUseWebKit === 'object' &&
+      optionsOrUseWebKit !== null &&
+      !Array.isArray(optionsOrUseWebKit)
+        ? optionsOrUseWebKit.match === 'url'
+        : false,
+  };
+};
+
+const withGetCookieOptions = <Result,>(
+  optionsOrUseWebKit: GetCookieOptions | boolean | undefined,
+  operation: (useWebKit: boolean, matchURL: boolean) => Promise<Result>
+): Promise<Result> => {
+  try {
+    const { useWebKit, matchURL } =
+      normalizeGetCookieOptions(optionsOrUseWebKit);
+    return operation(useWebKit, matchURL);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
+
+const get: GetCookieURLMethod<Cookies> = (url, optionsOrUseWebKit) =>
+  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL) =>
+    CookieManagerNative.getCookies(url, useWebKit, matchURL)
   );
 
-const getAsArray: IOSCookieStoreURLMethod<ReadonlyArray<Cookie>> = (
+const getAsArray: GetCookieURLMethod<ReadonlyArray<Cookie>> = (
   url,
   optionsOrUseWebKit
 ) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.getAsArray(url, useWebKit)
+  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL) =>
+    CookieManagerNative.getAsArray(url, useWebKit, matchURL)
   );
 
 const getCookieHeader: IOSCookieStoreURLMethod<string> = (

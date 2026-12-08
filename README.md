@@ -143,6 +143,13 @@ const cookies = await CookieManager.get('https://example.com');
 // Preserve cookies that share a name but differ by domain or path
 const cookieVariants = await CookieManager.getAsArray('https://example.com');
 
+// Specialized iOS WebKit mode: match cookies for this exact request URL.
+// Foundation and Android already do URL matching, so this option is unnecessary there.
+const requestCookieVariants = await CookieManager.getAsArray(
+  'https://example.com/account/profile',
+  { iosCookieStore: 'webKit', match: 'url' }
+);
+
 // iOS only: get all cookies
 const allCookies = await CookieManager.getAll();
 
@@ -291,8 +298,8 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | --- | --- | --- |
 | **`addCookieChangeListener(listener)`**: `EventSubscription` | iOS | Subscribes to invalidations from Foundation and the WebKit store. Native observers are shared across JS subscribers and stop after the last subscription is removed. Android throws `not_supported`. |
 | **`set(url, cookie, options?)`**: `Promise<boolean>` | iOS, Android | Validates and stores a cookie, including `sameSite` and relative `maxAge`. On iOS, omitted options select Foundation; `{ iosCookieStore: 'webKit' }` selects the WebKit store. `options.validate` is a temporary deprecated v7 migration escape hatch. |
-| **`get(url, options?)`**: `Promise<Cookies>` | iOS, Android | Reads matching cookies without making a request. On iOS, omitted options select Foundation; `{ iosCookieStore: 'webKit' }` selects the WebKit store. |
-| **`getAsArray(url, options?)`**: `Promise<ReadonlyArray<Cookie>>` | iOS, Android | Reads matching cookies without collapsing cookies that share a name. Store selection matches `get()`. |
+| **`get(url, options?)`**: `Promise<Cookies>` | iOS, Android | Reads matching cookies without making a request. On iOS, omitted options select Foundation; `{ iosCookieStore: 'webKit' }` selects the WebKit store. With `{ match: 'url' }`, WebKit also applies the URL's path, `Secure`, and expiry rules. |
+| **`getAsArray(url, options?)`**: `Promise<ReadonlyArray<Cookie>>` | iOS, Android | Reads matching cookies without collapsing cookies that share a name. Store selection matches `get()`; `match: 'url'` enables URL-scoped WebKit matching. |
 | **`getCookieHeader(url, options?)`**: `Promise<string>` | iOS, Android | Returns the selected store's matching cookies as a `Cookie` request-header value, or an empty string. |
 | **`clearAll(options?)`**: `Promise<boolean>` | iOS, Android | Clears the shared Android store or the selected iOS store. |
 | **`clearAllStores()`**: `Promise<boolean>` | iOS, Android | Clears the shared Android store, or Foundation and the WebKit store on iOS; resolves `true` after native completion. |
@@ -370,6 +377,11 @@ type IOSCookieStoreOptions = {
   iosCookieStore?: IOSCookieStore;
 };
 
+type GetCookieOptions = IOSCookieStoreOptions & {
+  /** Match against the complete URL; Foundation and Android already do this. */
+  match?: 'url';
+};
+
 type SetCookieOptions = IOSCookieStoreOptions & {
   /** @deprecated Temporary v7 migration escape hatch. */
   validate?: boolean;
@@ -395,6 +407,8 @@ On Android, metadata is populated when the device's Android System WebView provi
 - Pass `{ iosCookieStore: 'webKit' }` to `set()` to use the default WKWebView cookie store. For network-only flows, omit options or select `'foundation'` to use `NSHTTPCookieStorage`.
 - To apply a single-store method to both stores, call it once with `{ iosCookieStore: 'foundation' }` (or omitted options) and once with `{ iosCookieStore: 'webKit' }`. Results are returned separately and are not merged.
 - `getCookieHeader(url, { iosCookieStore: 'webKit' })` filters cookies from the WebKit store by domain, path, `Secure`, and expiry. A URL alone cannot reproduce WebKit's `SameSite`, partition, or third-party request context, so do not treat it as the exact header of an embedded WebView request.
+- `get()` and `getAsArray()` keep their existing WebKit domain-based behavior by default. Pass `{ iosCookieStore: 'webKit', match: 'url' }` to read cookies applicable to the supplied URL, including domain, path, `Secure`, and expiry matching. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup. Older iOS versions or builds made with Xcode 26 use the compatible local filter, including when such a build runs on iOS 27. Foundation and Android already use URL-scoped reads, so the option does not change their behavior.
+- `match: 'url'` is a specialized option and is usually unnecessary. Omit it for ordinary store inspection; use it when you need to know which WebKit cookies are applicable to one exact URL before a request or WebView navigation.
 - Use `clearAllStores()` when logout must clear both app-accessible stores. The library cannot access a non-persistent or custom store owned by a specific WebView.
 - On Android the flag is ignored; WebView and native use the same store.
 

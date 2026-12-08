@@ -1,5 +1,8 @@
 import Foundation
 import WebKit
+#if SWIFT_PACKAGE
+import CookieURLMatchingLogic
+#endif
 
 enum CookieStoreKind {
   case foundation
@@ -55,6 +58,7 @@ enum CookieStoreAccess {
       _ originDomain: String,
       _ cookieDomain: String
     ) -> Bool,
+    matchURL: Bool = false,
     completion: @escaping (Result<[HTTPCookie], Error>) -> Void
   ) {
     switch store {
@@ -63,6 +67,10 @@ enum CookieStoreAccess {
     case .webKit:
       guard let host = url.host, !host.isEmpty else {
         completion(.success([]))
+        return
+      }
+      if matchURL {
+        loadWebKitCookies(for: url, completion: completion)
         return
       }
       loadAll(from: .webKit) { result in
@@ -74,6 +82,33 @@ enum CookieStoreAccess {
           }
         )
       }
+    }
+  }
+
+  private static func loadWebKitCookies(
+    for url: URL,
+    completion: @escaping (Result<[HTTPCookie], Error>) -> Void
+  ) {
+    // Xcode 27 ships Swift 6.4 and the SDK declaring this API. Xcode 26
+    // ships Swift 6.2/6.3: #available alone cannot hide an unknown SDK method.
+    #if compiler(>=6.4)
+    if #available(iOS 27.0, macOS 27.0, *) {
+      settleWebKit("getCookies", completion: completion) { callback in
+        WKWebsiteDataStore.default().httpCookieStore.getCookies(
+          for: url,
+          completionHandler: callback
+        )
+      }
+      return
+    }
+    #endif
+
+    loadAll(from: .webKit) { result in
+      completion(
+        result.map { cookies in
+          CookieURLMatchingLogic.matchingWebKitCookies(for: url, from: cookies)
+        }
+      )
     }
   }
 

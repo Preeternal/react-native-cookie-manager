@@ -273,7 +273,11 @@ describe('iOS cookie store options', () => {
     await CookieManager.getAll();
     await CookieManager.clearAll();
 
-    expect(mockGetCookies).toHaveBeenCalledWith('https://example.com', false);
+    expect(mockGetCookies).toHaveBeenCalledWith(
+      'https://example.com',
+      false,
+      false
+    );
     expect(mockGetAll).toHaveBeenCalledWith(false);
     expect(mockClearAll).toHaveBeenCalledWith(false);
   });
@@ -289,8 +293,16 @@ describe('iOS cookie store options', () => {
     await CookieManager.clearAll(options);
     await CookieManager.clearByName('https://example.com', 'session', options);
 
-    expect(mockGetCookies).toHaveBeenCalledWith('https://example.com', true);
-    expect(mockGetAsArray).toHaveBeenCalledWith('https://example.com', true);
+    expect(mockGetCookies).toHaveBeenCalledWith(
+      'https://example.com',
+      true,
+      false
+    );
+    expect(mockGetAsArray).toHaveBeenCalledWith(
+      'https://example.com',
+      true,
+      false
+    );
     expect(mockGetCookieHeader).toHaveBeenCalledWith(
       'https://example.com',
       true
@@ -305,12 +317,50 @@ describe('iOS cookie store options', () => {
     );
   });
 
+  it('forwards URL matching only to URL reads', async () => {
+    const options = {
+      iosCookieStore: 'webKit',
+      match: 'url',
+    } as const;
+
+    await CookieManager.get('https://example.com/account', options);
+    await CookieManager.getAsArray('https://example.com/account', options);
+
+    expect(mockGetCookies).toHaveBeenCalledWith(
+      'https://example.com/account',
+      true,
+      true
+    );
+    expect(mockGetAsArray).toHaveBeenCalledWith(
+      'https://example.com/account',
+      true,
+      true
+    );
+  });
+
+  it('rejects an unknown URL matching option before reaching native code', async () => {
+    await expect(
+      CookieManager.getAsArray('https://example.com', {
+        match: 'domain',
+      } as never)
+    ).rejects.toMatchObject({
+      code: 'invalid_cookie',
+      message: 'match must be "url"',
+    });
+
+    expect(mockGetAsArray).not.toHaveBeenCalled();
+  });
+
   it('preserves legacy boolean selectors throughout v7', async () => {
     await CookieManager.get('https://example.com', true);
     await CookieManager.getAll(true);
     await CookieManager.clearByName('https://example.com', 'session', true);
 
-    expect(mockGetCookies).toHaveBeenCalledWith('https://example.com', true);
+    expect(mockGetCookies).toHaveBeenCalledWith(
+      'https://example.com',
+      true,
+      false
+    );
     expect(mockGetAll).toHaveBeenCalledWith(true);
     expect(mockClearByName).toHaveBeenCalledWith(
       'https://example.com',

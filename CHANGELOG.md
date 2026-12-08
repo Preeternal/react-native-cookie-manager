@@ -10,6 +10,10 @@
 - Enabled the modern Android DSL and built-in Kotlin in the example while preserving the AGP 8 fallback.
 - Updated the example to AGP `9.2.1` and Gradle `9.4.1`.
 
+### Added
+
+- Added `match: 'url'` to `get()` and `getAsArray()` for explicit URL-scoped reads from the iOS WebKit store. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup; older iOS versions or Xcode builds use the compatible domain, path, `Secure`, and expiry filter. Existing reads without the option keep their domain-based WebKit behavior.
+
 ### Changed
 
 - Updated the default AndroidX WebKit dependency to `1.18.0`. Existing package-specific Gradle, shared `rootProject.ext.webkitVersion`, and Expo overrides remain supported from `1.6.0` onward.
@@ -30,7 +34,7 @@
 
 ### Tests
 
-- Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, and preservation of Android WebView cookie policy.
+- Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, and preservation of Android WebView cookie policy. CI checks CocoaPods and SwiftPM builds with Xcode 26.2 as well as the latest stable Xcode.
 - Kept Android provider coverage explicit: detailed reads use `GET_COOKIE_INFO` when the installed System WebView supports it, while legacy name/value reads and the documented `not_supported` path remain covered for providers without that feature.
 - Extended Expo tarball installation and prebuild checks to cover SDK 58 and the latest SDK, with TypeScript and native cookie round-trip checks in an SDK 58 development build.
 - Added a clean React Native `0.89.0-rc.5` tarball installation smoke covering TypeScript exports, Android autolinking, Codegen, and a native cookie round trip on an emulator.

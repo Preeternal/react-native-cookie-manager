@@ -148,14 +148,20 @@ public class CookieManagerImpl: NSObject {
     }.resume()
   }
 
-  @objc(get:useWebKit:resolve:reject:)
+  @objc(get:useWebKit:matchURL:resolve:reject:)
   public func get(
     url: NSString,
     useWebKit: Bool,
+    matchURL: Bool,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    loadCookies(url: url, useWebKit: useWebKit, reject: reject) { cookies in
+    loadCookies(
+      url: url,
+      useWebKit: useWebKit,
+      matchURL: matchURL,
+      reject: reject
+    ) { cookies in
       switch cookies {
       case let .success(cookies):
         resolve(self.createCookieList(cookies))
@@ -165,14 +171,20 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
-  @objc(getAsArray:useWebKit:resolve:reject:)
+  @objc(getAsArray:useWebKit:matchURL:resolve:reject:)
   public func getAsArray(
     url: NSString,
     useWebKit: Bool,
+    matchURL: Bool,
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    loadCookies(url: url, useWebKit: useWebKit, reject: reject) { cookies in
+    loadCookies(
+      url: url,
+      useWebKit: useWebKit,
+      matchURL: matchURL,
+      reject: reject
+    ) { cookies in
       switch cookies {
       case let .success(cookies):
         resolve(self.createCookieArray(cookies))
@@ -479,6 +491,7 @@ public class CookieManagerImpl: NSObject {
   private func loadCookies(
     url: NSString,
     useWebKit: Bool,
+    matchURL: Bool,
     reject: @escaping RCTPromiseRejectBlock,
     completion: @escaping (Result<[HTTPCookie], Error>) -> Void
   ) {
@@ -502,6 +515,7 @@ public class CookieManagerImpl: NSObject {
         for: parsedUrl,
         from: .webKit,
         domainMatches: CookieDomainLogic.isMatchingDomain,
+        matchURL: matchURL,
         completion: completion
       )
     } else {

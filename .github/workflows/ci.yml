@@ -407,11 +407,20 @@ jobs:
           yarn turbo run build:android --cache-dir="${{ env.TURBO_CACHE_DIR }}"
 
   build-ios:
-    runs-on: macos-latest
+    name: iOS CocoaPods (Xcode ${{ matrix.xcode }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - xcode: latest-stable
+            runner: macos-latest
+          - xcode: '26.2'
+            runner: macos-15
 
     env:
-      XCODE_VERSION: latest-stable
-      TURBO_CACHE_DIR: .turbo/ios
+      XCODE_VERSION: ${{ matrix.xcode }}
+      TURBO_CACHE_DIR: .turbo/ios-${{ matrix.xcode }}
       RCT_REMOVE_LEGACY_ARCH: 1
       RCT_USE_RN_DEP: 1
       RCT_USE_PREBUILT_RNCORE: 1
@@ -427,9 +436,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ env.TURBO_CACHE_DIR }}
-          key: ${{ runner.os }}-turborepo-ios-${{ hashFiles('yarn.lock') }}
+          key: ${{ runner.os }}-${{ matrix.runner }}-turborepo-ios-${{ matrix.xcode }}-${{ hashFiles('yarn.lock') }}
           restore-keys: |
-            ${{ runner.os }}-turborepo-ios-
+            ${{ runner.os }}-${{ matrix.runner }}-turborepo-ios-${{ matrix.xcode }}-
 
       - name: Check turborepo cache for iOS
         run: |
@@ -501,15 +510,24 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-build-log
+          name: ios-build-log-${{ matrix.xcode }}
           if-no-files-found: warn
           path: ${{ runner.temp }}/ios-build.log
 
   build-ios-spm:
-    runs-on: macos-latest
+    name: iOS SwiftPM (Xcode ${{ matrix.xcode }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - xcode: latest-stable
+            runner: macos-latest
+          - xcode: '26.2'
+            runner: macos-15
 
     env:
-      XCODE_VERSION: latest-stable
+      XCODE_VERSION: ${{ matrix.xcode }}
       RCT_REMOVE_LEGACY_ARCH: 1
       RCT_USE_RN_DEP: 1
       RCT_USE_PREBUILT_RNCORE: 1
@@ -530,9 +548,9 @@ jobs:
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/ReactNative/spm-artifacts
-          key: ${{ runner.os }}-react-native-spm-${{ hashFiles('example/package.json', 'Package.swift', 'yarn.lock', '.yarn/patches/**') }}
+          key: ${{ runner.os }}-${{ matrix.runner }}-react-native-spm-${{ matrix.xcode }}-${{ hashFiles('example/package.json', 'Package.swift', 'yarn.lock', '.yarn/patches/**') }}
           restore-keys: |
-            ${{ runner.os }}-react-native-spm-
+            ${{ runner.os }}-${{ matrix.runner }}-react-native-spm-${{ matrix.xcode }}-
 
       - name: Install CocoaPods before SwiftPM conversion
         run: |
@@ -581,6 +599,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-spm-build-log
+          name: ios-spm-build-log-${{ matrix.xcode }}
           if-no-files-found: warn
           path: ${{ runner.temp }}/ios-spm-build.log

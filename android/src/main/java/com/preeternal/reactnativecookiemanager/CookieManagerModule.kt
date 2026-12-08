@@ -80,7 +80,12 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     addCookies(url, cookie, promise)
   }
 
-  override fun getCookies(url: String, useWebKit: Boolean?, promise: Promise) {
+  override fun getCookies(
+    url: String,
+    useWebKit: Boolean?,
+    matchURL: Boolean?,
+    promise: Promise
+  ) {
     if (url.isEmpty()) {
       promise.reject(CookieManagerErrorCode.INVALID_URL.value, INVALID_URL_MISSING_HTTP)
       return
@@ -93,7 +98,12 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  override fun getAsArray(url: String, useWebKit: Boolean?, promise: Promise) {
+  override fun getAsArray(
+    url: String,
+    useWebKit: Boolean?,
+    matchURL: Boolean?,
+    promise: Promise
+  ) {
     if (url.isEmpty()) {
       promise.reject(CookieManagerErrorCode.INVALID_URL.value, INVALID_URL_MISSING_HTTP)
       return

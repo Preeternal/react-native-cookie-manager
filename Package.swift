@@ -13,6 +13,7 @@ let helperSources = [
   "CookieCollectionLogic.swift",
   "CookieDomainLogic.swift",
   "CookieHeaderLogic.swift",
+  "CookieURLMatchingLogic.swift",
   "CookieSessionLogic.swift",
   "CookieStoreCallback.swift",
   "CookieStoreAccess.swift",
@@ -87,15 +88,26 @@ if isSwiftTestPackage {
         sources: ["CookieCollectionLogic.swift"]
       ),
       .target(
-        name: "CookieStoreAccess",
+        name: "CookieURLMatchingLogic",
         path: "ios",
         exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
-          $0 != "CookieStoreAccess.swift" && $0 != "CookieStoreCallback.swift"
+          $0 != "CookieURLMatchingLogic.swift"
+        },
+        sources: ["CookieURLMatchingLogic.swift"]
+      ),
+      .target(
+        name: "CookieStoreAccess",
+        dependencies: ["CookieURLMatchingLogic"],
+        path: "ios",
+        exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
+          $0 != "CookieStoreAccess.swift" &&
+          $0 != "CookieStoreCallback.swift"
         },
         sources: ["CookieStoreAccess.swift", "CookieStoreCallback.swift"]
       ),
       .target(
         name: "CookieHeaderLogic",
+        dependencies: ["CookieURLMatchingLogic"],
         path: "ios",
         exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
           $0 != "CookieHeaderLogic.swift"
@@ -188,11 +200,21 @@ if isSwiftTestPackage {
     ],
     targets: [
       .target(
+        name: "CookieURLMatchingLogic",
+        path: "ios",
+        exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
+          $0 != "CookieURLMatchingLogic.swift"
+        },
+        sources: ["CookieURLMatchingLogic.swift"]
+      ),
+      .target(
         name: "CookieManagerImplementation",
-        dependencies: reactHeaders,
+        dependencies: ["CookieURLMatchingLogic"] + reactHeaders,
         path: "ios",
         exclude: ["ReactNative"],
-        sources: ["CookieManager.swift"] + helperSources,
+        sources: ["CookieManager.swift"] + helperSources.filter {
+          $0 != "CookieURLMatchingLogic.swift"
+        },
         linkerSettings: [
           .linkedFramework("Foundation"),
           .linkedFramework("WebKit"),

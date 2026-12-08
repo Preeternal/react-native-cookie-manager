@@ -19,6 +19,29 @@ final class CookieStoreAccessIntegrationTests: XCTestCase {
     await assertModernAttributesRoundTrip(in: .webKit)
   }
 
+  func testWebKitURLMatchFiltersCookiesForTheRequestURL() async {
+    let identifier = UUID().uuidString.lowercased()
+    let host = identifier + ".cookie-manager.invalid"
+    let url = URL(string: "https://" + host + "/account/profile")!
+    let suffix = identifier.replacingOccurrences(of: "-", with: "")
+    let rootName = "cookie_manager_root_" + suffix
+    let accountName = "cookie_manager_account_" + suffix
+    let adminName = "cookie_manager_admin_" + suffix
+
+    for cookie in [
+      makeCookie(name: rootName, value: "root", domain: host, path: "/"),
+      makeCookie(name: accountName, value: "account", domain: host, path: "/account"),
+      makeCookie(name: adminName, value: "admin", domain: host, path: "/admin"),
+    ] {
+      await set(cookie, in: .webKit)
+    }
+
+    let matching = await load(for: url, from: .webKit, matchURL: true)
+    XCTAssertEqual(Set(matching.map(\.name)), Set([rootName, accountName]))
+
+    await clearAll(from: .webKit)
+  }
+
   func testFoundationMaxAgeZeroExpiresExistingCookie() async {
     await assertMaxAgeZeroExpiresExistingCookie(in: .foundation)
   }
@@ -188,14 +211,19 @@ final class CookieStoreAccessIntegrationTests: XCTestCase {
     }
   }
 
-  private func load(for url: URL, from store: CookieStoreKind) async -> [HTTPCookie] {
+  private func load(
+    for url: URL,
+    from store: CookieStoreKind,
+    matchURL: Bool = false
+  ) async -> [HTTPCookie] {
     let result: Result<[HTTPCookie], Error> = await withCheckedContinuation { continuation in
       CookieStoreAccess.load(
         for: url,
         from: store,
         domainMatches: { originDomain, cookieDomain in
           originDomain.caseInsensitiveCompare(cookieDomain) == .orderedSame
-        }
+        },
+        matchURL: matchURL
       ) { result in
         continuation.resume(returning: result)
       }
