@@ -24,6 +24,13 @@ export default defineConfig([
     },
   },
   {
+    files: ['**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+    },
+  },
+  {
     ignores: [
       'eslint.config.mjs',
       'node_modules/',

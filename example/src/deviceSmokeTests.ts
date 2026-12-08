@@ -628,11 +628,6 @@ export const verifyPersistenceTest = async (): Promise<DeviceSmokeReport> => {
             item.name === PERSISTENCE_MAX_AGE_COOKIE &&
             item.value === PERSISTENCE_VALUE
         );
-        if (Platform.OS === 'ios' && store.useWebKit && !cookie) {
-          throw new SkippedCheck(
-            'No WKWebView was initialized before termination; WebKit durability is unavailable in this example'
-          );
-        }
         assert(
           cookie,
           `Max-Age cookie was not restored; ${describeCookies(restoredCookies)}`
@@ -650,11 +645,6 @@ export const verifyPersistenceTest = async (): Promise<DeviceSmokeReport> => {
             item.name === PERSISTENCE_EXPIRES_COOKIE &&
             item.value === PERSISTENCE_VALUE
         );
-        if (Platform.OS === 'ios' && store.useWebKit && !cookie) {
-          throw new SkippedCheck(
-            'No WKWebView was initialized before termination; WebKit durability is unavailable in this example'
-          );
-        }
         assert(
           cookie,
           `Expires cookie was not restored; ${describeCookies(restoredCookies)}`

@@ -438,9 +438,13 @@ Versions older than `1.6.0` are unsupported because the library compiles against
 - On iOS, Foundation persistent cookies survive without a WebView. There is no public iOS flush API, so `flush()` is a no-op.
 - On Android, the library automatically flushes the shared WebView cookie store after its mutations. Current WebView implementations may also restore session cookies—cookies without an expiry—after a process restart.
 
-A persistent cookie written with `{ iosCookieStore: 'webKit' }` survives process termination only if a normal, non-incognito WKWebView using the default data store was mounted before the process ended. A normally mounted `react-native-webview` satisfies this requirement; installing the package without mounting a WebView does not.
+A persistent cookie written with `{ iosCookieStore: 'webKit' }` uses WebKit's default persistent data store. The library keeps a lazy `WKWebView` on that store alive even before the app mounts a WebView. iOS controls when cookie data reaches disk; there is no public WebKit flush API or guarantee against immediate process termination.
 
-After a cold start, mount the WebView before reading cookies from the previous app session with `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, or `getAllAsArray()` using `{ iosCookieStore: 'webKit' }`. Do the same before `clearByName(url, name, { iosCookieStore: 'webKit' })` when deleting a persistent cookie from the previous session, because this method first reads the store to find matching cookies.
+On a cold start, the library lazily creates a zero-size `WKWebView` backed by the default data store before WebKit callbacks. Therefore `set()`, `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, `getAllAsArray()`, `clearByName()`, and `clearAll()` can be awaited before the app mounts its first WebView. A stalled WebKit callback rejects with `storage_error` after 15 seconds; a callback arriving later is ignored.
+
+A timeout stops waiting; it does not cancel or roll back the native operation. A write or deletion may still take effect later. Reconcile the store before deciding whether to retry. Session cleanup also rejects with `storage_error` if WebKit reading or deletion times out; cookies already removed from either store are not restored.
+
+Await the write before loading a protected page in a normal WebView using the same default data store. Custom or non-persistent stores are outside this API's scope.
 
 Full cleanup with `clearAll({ iosCookieStore: 'webKit' })` or `clearAllStores()` can run before a WebView is mounted because it clears WebKit website data directly. `removeSessionCookies()` can also run before mounting; iOS session cookies are process-scoped and are not expected to survive a restart.
 

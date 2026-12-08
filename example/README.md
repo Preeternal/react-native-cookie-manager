@@ -87,6 +87,13 @@ You can also open `example/ios/CookieManagerExample.xcworkspace` in Xcode or
 
 ## What the app demonstrates
 
+CI runs `node scripts/ios-bridge-smoke.mjs` from the repository root after
+`pod install`. It builds a dedicated simulator entry point without this screen's
+refresh or observers. Separate app processes verify cold-start writes, the first
+WebView request, persistence after restart, cleanup, and timeout errors across the
+real JS TurboModule. The `COOKIE_MANAGER_BRIDGE_TESTS` compile flag enables the
+test-only host module and delayed callbacks; normal builds contain neither.
+
 - named `iosCookieStore` selection for Foundation and the default persistent
   WebKit store;
 - an iOS cookie-change subscription that uses the event's `iosCookieStore` to

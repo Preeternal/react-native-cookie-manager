@@ -2,7 +2,7 @@
 
 ---
 
-## v7.0.1 (Unreleased) — AGP 9 & React Native 0.88.1
+## v7.0.1 (Unreleased) — iOS WebKit reliability & Android fixes
 
 ### Android / AGP
 
@@ -16,6 +16,16 @@
 - Migrated the iOS example to the React Native 0.88 scene delegate layout.
 - Replaced the separate SwiftPM example with one example supporting both CocoaPods and Swift Package Manager.
 - Updated CI to build the same example through both CocoaPods and Swift Package Manager.
+
+### Fixed
+
+- iOS WebKit writes and other cookie-store operations now keep a lazy default-store `WKWebView` alive and reject stalled callbacks with `storage_error` after a bounded timeout. Late callbacks cannot settle the same operation twice.
+- iOS `removeSessionCookies()` propagates WebKit read and deletion failures instead of reporting an empty store or successful cleanup.
+
+### Tests
+
+- Added Swift regressions for timeout/late callbacks and failed session cleanup, plus a CI simulator host check through the real JS TurboModule for a first-operation WebKit write, the first WebView request, persistent-cookie restoration after restart, cleanup, and `storage_error` with a late native callback. Fault injection is compiled only into the dedicated smoke build.
+- Included `.mjs` scripts in local and CI lint checks and enabled modern ECMAScript module syntax in ESLint.
 
 ---
 

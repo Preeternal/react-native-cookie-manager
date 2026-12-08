@@ -444,12 +444,13 @@ export default function App() {
           switcher. Then launch the app again.
         </Text>
         <Text>
-          3. Tap Verify. Foundation on iOS and the shared Android store must
-          restore both persistent cookies. Default WebKit is diagnostic because
-          this example does not create a WKWebView; missing WebKit cookies are
-          skipped. Session-cookie restoration is also reported without deciding
-          the result. Verify cleans up after success. After failure, it keeps
-          the restored state for inspection or a retry with Prepare.
+          3. Tap Verify. Both iOS stores and the shared Android store must
+          restore the persistent cookies. The library initializes the default
+          WebKit store before use. iOS controls disk persistence and has no
+          flush API; an immediate termination may interrupt it. Session-cookie
+          restoration is reported without deciding the result. Verify cleans up
+          after success. After failure, it keeps the restored state for
+          inspection or a retry with Prepare.
         </Text>
         <View style={styles.actions}>
           <Button

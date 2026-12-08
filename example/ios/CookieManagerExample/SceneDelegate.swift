@@ -45,7 +45,9 @@ class SceneDelegate: RCTDefaultReactNativeFactoryDelegate, UIWindowSceneDelegate
   }
 
   override func bundleURL() -> URL? {
-    #if DEBUG
+    #if COOKIE_MANAGER_BRIDGE_TESTS
+    Bundle.main.url(forResource: "main", withExtension: "jsbundle")
+    #elseif DEBUG
     RCTBundleURLProvider.sharedSettings().jsBundleURL(forBundleRoot: "index")
     #else
     Bundle.main.url(forResource: "main", withExtension: "jsbundle")

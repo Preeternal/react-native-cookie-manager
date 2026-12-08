@@ -286,7 +286,7 @@ jobs:
             test
 
       - name: Install cocoapods
-        if: env.turbo_cache_hit != 1
+        # The bridge smoke builds a separate app even when the normal build is cached.
         run: |
           cd example
           bundle install
@@ -304,6 +304,10 @@ jobs:
             echo "::endgroup::"
             exit 1
           fi
+
+      - name: Test cold start and storage errors through the JS TurboModule
+        timeout-minutes: 15
+        run: node scripts/ios-bridge-smoke.mjs
 
       - name: Upload iOS build log
         if: always()

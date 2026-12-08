@@ -14,6 +14,7 @@ let helperSources = [
   "CookieDomainLogic.swift",
   "CookieHeaderLogic.swift",
   "CookieSessionLogic.swift",
+  "CookieStoreCallback.swift",
   "CookieStoreAccess.swift",
   "CookieStoreClearLogic.swift",
 ]
@@ -89,9 +90,9 @@ if isSwiftTestPackage {
         name: "CookieStoreAccess",
         path: "ios",
         exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
-          $0 != "CookieStoreAccess.swift"
+          $0 != "CookieStoreAccess.swift" && $0 != "CookieStoreCallback.swift"
         },
-        sources: ["CookieStoreAccess.swift"]
+        sources: ["CookieStoreAccess.swift", "CookieStoreCallback.swift"]
       ),
       .target(
         name: "CookieHeaderLogic",
@@ -201,6 +202,7 @@ if isSwiftTestPackage {
         name: "ReactNativeCookieManager",
         dependencies: ["CookieManagerImplementation"] + reactHeaders,
         path: "ios/ReactNative",
+        exclude: ["CookieManagerSmoke.mm"],
         sources: ["CookieManager.mm"],
         publicHeadersPath: ".",
         cSettings: [

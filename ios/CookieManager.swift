@@ -60,9 +60,23 @@ public class CookieManagerImpl: NSObject {
         reject(CookieManagerErrorCode.notSupported.rawValue, Self.notAvailableErrorMessage, nil)
         return
       }
-      CookieStoreAccess.set(cookie, in: .webKit) { resolve(true) }
+      CookieStoreAccess.set(cookie, in: .webKit) { result in
+        switch result {
+        case .success:
+          resolve(true)
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        }
+      }
     } else {
-      CookieStoreAccess.set(cookie, in: .foundation) { resolve(true) }
+      CookieStoreAccess.set(cookie, in: .foundation) { result in
+        switch result {
+        case .success:
+          resolve(true)
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        }
+      }
     }
   }
 
@@ -88,7 +102,7 @@ public class CookieManagerImpl: NSObject {
     }
     let cookies = HTTPCookie.cookies(withResponseHeaderFields: ["Set-Cookie": cookie], for: parsedUrl)
     for cookieItem in cookies {
-      CookieStoreAccess.set(cookieItem, in: .foundation) {}
+      CookieStoreAccess.set(cookieItem, in: .foundation) { _ in }
     }
     resolve(true)
   }
@@ -128,7 +142,7 @@ public class CookieManagerImpl: NSObject {
       var result: [String: Any] = [:]
       cookies.forEach { cookie in
         result[cookie.name] = self.createCookieData(cookie)
-        CookieStoreAccess.set(cookie, in: .foundation) {}
+        CookieStoreAccess.set(cookie, in: .foundation) { _ in }
       }
       resolve(result)
     }.resume()
@@ -142,7 +156,12 @@ public class CookieManagerImpl: NSObject {
     reject: @escaping RCTPromiseRejectBlock
   ) {
     loadCookies(url: url, useWebKit: useWebKit, reject: reject) { cookies in
-      resolve(self.createCookieList(cookies))
+      switch cookies {
+      case let .success(cookies):
+        resolve(self.createCookieList(cookies))
+      case let .failure(error):
+        self.rejectStorageError(error, reject: reject)
+      }
     }
   }
 
@@ -154,7 +173,12 @@ public class CookieManagerImpl: NSObject {
     reject: @escaping RCTPromiseRejectBlock
   ) {
     loadCookies(url: url, useWebKit: useWebKit, reject: reject) { cookies in
-      resolve(self.createCookieArray(cookies))
+      switch cookies {
+      case let .success(cookies):
+        resolve(self.createCookieArray(cookies))
+      case let .failure(error):
+        self.rejectStorageError(error, reject: reject)
+      }
     }
   }
 
@@ -180,12 +204,17 @@ public class CookieManagerImpl: NSObject {
         return
       }
 
-      CookieStoreAccess.loadAll(from: .webKit) { cookies in
-        let matchingCookies = CookieHeaderLogic.matchingWebKitCookies(
-          for: parsedUrl,
-          from: cookies
-        )
-        resolve(CookieHeaderLogic.headerValue(for: matchingCookies))
+      CookieStoreAccess.loadAll(from: .webKit) { result in
+        switch result {
+        case let .success(cookies):
+          let matchingCookies = CookieHeaderLogic.matchingWebKitCookies(
+            for: parsedUrl,
+            from: cookies
+          )
+          resolve(CookieHeaderLogic.headerValue(for: matchingCookies))
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        }
       }
     } else {
       let cookies = HTTPCookieStorage.shared.cookies(for: parsedUrl) ?? []
@@ -204,8 +233,13 @@ public class CookieManagerImpl: NSObject {
         reject(CookieManagerErrorCode.notSupported.rawValue, Self.notAvailableErrorMessage, nil)
         return
       }
-      clearWebKitCookies {
-        resolve(true)
+      clearWebKitCookies { result in
+        switch result {
+        case .success:
+          resolve(true)
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        }
       }
     } else {
       clearFoundationCookies()
@@ -230,8 +264,13 @@ public class CookieManagerImpl: NSObject {
       clearWebKit: { completion in
         self.clearWebKitCookies(completion: completion)
       },
-      completion: {
-        resolve(true)
+      completion: { result in
+        switch result {
+        case .success:
+          resolve(true)
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        }
       }
     )
   }
@@ -258,46 +297,70 @@ public class CookieManagerImpl: NSObject {
         return
       }
 
-      CookieStoreAccess.loadAll(from: .webKit) { allCookies in
-        let matchingCookies = allCookies.filter { cookie in
-          cookie.name == name &&
-            CookieDomainLogic.isMatchingDomain(
-              originDomain: topLevelDomain,
-              cookieDomain: cookie.domain
-            )
-        }
-
-        guard !matchingCookies.isEmpty else {
-          resolve(false)
-          return
-        }
-
-        let deletionGroup = DispatchGroup()
-        for cookie in matchingCookies {
-          deletionGroup.enter()
-          CookieStoreAccess.delete(cookie, from: .webKit) {
-            deletionGroup.leave()
+      CookieStoreAccess.loadAll(from: .webKit) { result in
+        switch result {
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        case let .success(allCookies):
+          let matchingCookies = allCookies.filter { cookie in
+            cookie.name == name &&
+              CookieDomainLogic.isMatchingDomain(
+                originDomain: topLevelDomain,
+                cookieDomain: cookie.domain
+              )
           }
-        }
 
-        deletionGroup.notify(queue: .main) {
-          resolve(true)
+          guard !matchingCookies.isEmpty else {
+            resolve(false)
+            return
+          }
+
+          let deletionGroup = DispatchGroup()
+          let errorLock = NSLock()
+          var deletionError: Error?
+          for cookie in matchingCookies {
+            deletionGroup.enter()
+            CookieStoreAccess.delete(cookie, from: .webKit) { result in
+              if case let .failure(error) = result {
+                errorLock.lock()
+                deletionError = deletionError ?? error
+                errorLock.unlock()
+              }
+              deletionGroup.leave()
+            }
+          }
+
+          deletionGroup.notify(queue: .main) {
+            errorLock.lock()
+            let error = deletionError
+            errorLock.unlock()
+            if let error {
+              self.rejectStorageError(error, reject: reject)
+            } else {
+              resolve(true)
+            }
+          }
         }
       }
     } else {
-      CookieStoreAccess.loadAll(from: .foundation) { cookies in
-        let matchingCookies = cookies.filter { cookie in
-          if cookie.name == name,
-             let host = parsedUrl.host,
-             CookieDomainLogic.isMatchingDomain(originDomain: host, cookieDomain: cookie.domain) {
-            return true
+      CookieStoreAccess.loadAll(from: .foundation) { result in
+        switch result {
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        case let .success(cookies):
+          let matchingCookies = cookies.filter { cookie in
+            if cookie.name == name,
+               let host = parsedUrl.host,
+               CookieDomainLogic.isMatchingDomain(originDomain: host, cookieDomain: cookie.domain) {
+              return true
+            }
+            return false
           }
-          return false
+          matchingCookies.forEach { cookie in
+            CookieStoreAccess.delete(cookie, from: .foundation) { _ in }
+          }
+          resolve(!matchingCookies.isEmpty)
         }
-        matchingCookies.forEach { cookie in
-          CookieStoreAccess.delete(cookie, from: .foundation) {}
-        }
-        resolve(!matchingCookies.isEmpty)
       }
     }
   }
@@ -308,8 +371,13 @@ public class CookieManagerImpl: NSObject {
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    loadAllCookies(useWebKit: useWebKit, reject: reject) { cookies in
-      resolve(self.createCookieList(cookies))
+    loadAllCookies(useWebKit: useWebKit, reject: reject) { result in
+      switch result {
+      case let .success(cookies):
+        resolve(self.createCookieList(cookies))
+      case let .failure(error):
+        self.rejectStorageError(error, reject: reject)
+      }
     }
   }
 
@@ -319,15 +387,20 @@ public class CookieManagerImpl: NSObject {
     resolve: @escaping RCTPromiseResolveBlock,
     reject: @escaping RCTPromiseRejectBlock
   ) {
-    loadAllCookies(useWebKit: useWebKit, reject: reject) { cookies in
-      resolve(self.createCookieArray(cookies))
+    loadAllCookies(useWebKit: useWebKit, reject: reject) { result in
+      switch result {
+      case let .success(cookies):
+        resolve(self.createCookieArray(cookies))
+      case let .failure(error):
+        self.rejectStorageError(error, reject: reject)
+      }
     }
   }
 
   private func loadAllCookies(
     useWebKit: Bool,
     reject: @escaping RCTPromiseRejectBlock,
-    completion: @escaping ([HTTPCookie]) -> Void
+    completion: @escaping (Result<[HTTPCookie], Error>) -> Void
   ) {
     if useWebKit {
       guard #available(iOS 11.0, *) else {
@@ -349,11 +422,13 @@ public class CookieManagerImpl: NSObject {
   }
 
   private func clearFoundationCookies() {
-    CookieStoreAccess.clearAll(from: .foundation) {}
+    CookieStoreAccess.clearAll(from: .foundation) { _ in }
   }
 
   @available(iOS 11.0, *)
-  private func clearWebKitCookies(completion: @escaping () -> Void) {
+  private func clearWebKitCookies(
+    completion: @escaping (Result<Void, Error>) -> Void
+  ) {
     CookieStoreAccess.clearAll(from: .webKit, completion: completion)
   }
 
@@ -365,30 +440,39 @@ public class CookieManagerImpl: NSObject {
     reject: @escaping RCTPromiseRejectBlock
   ) {
     var foundationCookies: [HTTPCookie] = []
-    CookieStoreAccess.loadAll(from: .foundation) { foundationCookies = $0 }
+    CookieStoreAccess.loadAll(from: .foundation) { result in
+      if case let .success(cookies) = result {
+        foundationCookies = cookies
+      }
+    }
     CookieSessionLogic.removeSessionCookies(
       foundationCookies: foundationCookies,
       clearFoundation: clearFoundation,
       clearWebKit: clearWebKit,
       deleteFoundation: { cookie in
-        CookieStoreAccess.delete(cookie, from: .foundation) {}
+        CookieStoreAccess.delete(cookie, from: .foundation) { _ in }
       },
       loadWebKitCookies: { completion in
         guard #available(iOS 11.0, *) else {
-          completion([])
+          completion(.success([]))
           return
         }
         CookieStoreAccess.loadAll(from: .webKit, completion: completion)
       },
       deleteWebKitCookie: { cookie, completion in
         guard #available(iOS 11.0, *) else {
-          completion()
+          completion(.success(()))
           return
         }
         CookieStoreAccess.delete(cookie, from: .webKit, completion: completion)
       }
-    ) { removed in
-      resolve(removed)
+    ) { result in
+      switch result {
+      case let .success(removed):
+        resolve(removed)
+      case let .failure(error):
+        self.rejectStorageError(error, reject: reject)
+      }
     }
   }
 
@@ -396,7 +480,7 @@ public class CookieManagerImpl: NSObject {
     url: NSString,
     useWebKit: Bool,
     reject: @escaping RCTPromiseRejectBlock,
-    completion: @escaping ([HTTPCookie]) -> Void
+    completion: @escaping (Result<[HTTPCookie], Error>) -> Void
   ) {
     guard let parsedUrl = URL(string: url as String) else {
       reject(CookieManagerErrorCode.invalidURL.rawValue, Self.invalidURLMissingHTTP, nil)
@@ -428,6 +512,17 @@ public class CookieManagerImpl: NSObject {
         completion: completion
       )
     }
+  }
+
+  private func rejectStorageError(
+    _ error: Error,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    reject(
+      CookieManagerErrorCode.storageError.rawValue,
+      error.localizedDescription,
+      error
+    )
   }
 
   private func createCookieList(_ cookies: [HTTPCookie]) -> [String: Any] {
