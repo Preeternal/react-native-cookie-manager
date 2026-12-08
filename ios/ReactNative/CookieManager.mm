@@ -29,17 +29,20 @@
        useWebKit:(BOOL)useWebKit
      matchURL:(BOOL)matchURL
       profile:(NSString *)profile
+        filter:(NSDictionary *)filter
          resolve:(RCTPromiseResolveBlock)resolve
           reject:(RCTPromiseRejectBlock)reject;
 - (void)getAsArray:(NSString *)url
           useWebKit:(BOOL)useWebKit
         matchURL:(BOOL)matchURL
         profile:(NSString *)profile
+          filter:(NSDictionary *)filter
             resolve:(RCTPromiseResolveBlock)resolve
              reject:(RCTPromiseRejectBlock)reject;
 - (void)getCookieHeader:(NSString *)url
                useWebKit:(BOOL)useWebKit
                  profile:(NSString *)profile
+                  filter:(NSDictionary *)filter
                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject;
 - (void)clearAll:(BOOL)useWebKit
@@ -61,9 +64,11 @@
              resolve:(RCTPromiseResolveBlock)resolve
               reject:(RCTPromiseRejectBlock)reject;
 - (void)getAll:(BOOL)useWebKit
+        filter:(NSDictionary *)filter
        resolve:(RCTPromiseResolveBlock)resolve
         reject:(RCTPromiseRejectBlock)reject;
 - (void)getAllAsArray:(BOOL)useWebKit
+              filter:(NSDictionary *)filter
               resolve:(RCTPromiseResolveBlock)resolve
                reject:(RCTPromiseRejectBlock)reject;
 - (void)flush:(NSString *)profile
@@ -168,44 +173,50 @@
 }
 
 - (void)handleGet:(NSString *)url
-         useWebKit:(NSNumber *)useWebKit
-       matchURL:(NSNumber *)matchURL
+         useWebKit:(BOOL)useWebKit
+       matchURL:(BOOL)matchURL
        profile:(NSString *)profile
+         filter:(NSDictionary *)filter
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject
 {
   [_impl get:url
-       useWebKit:[useWebKit boolValue]
-       matchURL:[matchURL boolValue]
+       useWebKit:useWebKit
+       matchURL:matchURL
        profile:profile
+        filter:filter
       resolve:resolve
        reject:reject];
 }
 
 - (void)handleGetAsArray:(NSString *)url
-               useWebKit:(NSNumber *)useWebKit
-             matchURL:(NSNumber *)matchURL
+               useWebKit:(BOOL)useWebKit
+             matchURL:(BOOL)matchURL
              profile:(NSString *)profile
+              filter:(NSDictionary *)filter
                  resolve:(RCTPromiseResolveBlock)resolve
                   reject:(RCTPromiseRejectBlock)reject
 {
   [_impl getAsArray:url
-          useWebKit:[useWebKit boolValue]
-        matchURL:[matchURL boolValue]
+          useWebKit:useWebKit
+        matchURL:matchURL
             profile:profile
+             filter:filter
            resolve:resolve
             reject:reject];
 }
 
 - (void)handleGetCookieHeader:(NSString *)url
-                    useWebKit:(NSNumber *)useWebKit
+                    useWebKit:(BOOL)useWebKit
                       profile:(NSString *)profile
+                       filter:(NSDictionary *)filter
                       resolve:(RCTPromiseResolveBlock)resolve
                        reject:(RCTPromiseRejectBlock)reject
 {
   [_impl getCookieHeader:url
-               useWebKit:[useWebKit boolValue]
+               useWebKit:useWebKit
                 profile:profile
+                 filter:filter
                 resolve:resolve
                  reject:reject];
 }
@@ -257,18 +268,20 @@
                reject:reject];
 }
 
-- (void)handleGetAll:(NSNumber *)useWebKit
+- (void)handleGetAll:(BOOL)useWebKit
+             filter:(NSDictionary *)filter
              resolve:(RCTPromiseResolveBlock)resolve
               reject:(RCTPromiseRejectBlock)reject
 {
-  [_impl getAll:[useWebKit boolValue] resolve:resolve reject:reject];
+  [_impl getAll:useWebKit filter:filter resolve:resolve reject:reject];
 }
 
-- (void)handleGetAllAsArray:(NSNumber *)useWebKit
+- (void)handleGetAllAsArray:(BOOL)useWebKit
+                    filter:(NSDictionary *)filter
                     resolve:(RCTPromiseResolveBlock)resolve
                      reject:(RCTPromiseRejectBlock)reject
 {
-  [_impl getAllAsArray:[useWebKit boolValue] resolve:resolve reject:reject];
+  [_impl getAllAsArray:useWebKit filter:filter resolve:resolve reject:reject];
 }
 
 - (void)handleFlush:(NSString *)profile
@@ -386,9 +399,10 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
 }
 
 - (void)getCookies:(NSString *)url
-         useWebKit:(NSNumber *)useWebKit
-       matchURL:(NSNumber *)matchURL
+         useWebKit:(BOOL)useWebKit
+       matchURL:(BOOL)matchURL
        profile:(NSString *)profile
+        filter:(JS::NativeCookieManager::CookieFilter &)filter
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject
 {
@@ -396,14 +410,16 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
        useWebKit:useWebKit
        matchURL:matchURL
        profile:profile
+        filter:CookieManagerPropsFromSpecFilter(filter)
           resolve:resolve
            reject:reject];
 }
 
 - (void)getAsArray:(NSString *)url
-         useWebKit:(NSNumber *)useWebKit
-       matchURL:(NSNumber *)matchURL
+         useWebKit:(BOOL)useWebKit
+       matchURL:(BOOL)matchURL
        profile:(NSString *)profile
+        filter:(JS::NativeCookieManager::CookieFilter &)filter
            resolve:(RCTPromiseResolveBlock)resolve
             reject:(RCTPromiseRejectBlock)reject
 {
@@ -411,19 +427,22 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
               useWebKit:useWebKit
             matchURL:matchURL
             profile:profile
+             filter:CookieManagerPropsFromSpecFilter(filter)
                 resolve:resolve
                  reject:reject];
 }
 
 - (void)getCookieHeader:(NSString *)url
-              useWebKit:(NSNumber *)useWebKit
+              useWebKit:(BOOL)useWebKit
                profile:(NSString *)profile
+                filter:(JS::NativeCookieManager::CookieFilter &)filter
                 resolve:(RCTPromiseResolveBlock)resolve
                  reject:(RCTPromiseRejectBlock)reject
 {
   [self handleGetCookieHeader:url
                     useWebKit:useWebKit
                      profile:profile
+                      filter:CookieManagerPropsFromSpecFilter(filter)
                      resolve:resolve
                       reject:reject];
 }
@@ -474,18 +493,26 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
                     reject:reject];
 }
 
-- (void)getAll:(NSNumber *)useWebKit
+- (void)getAll:(BOOL)useWebKit
+       filter:(JS::NativeCookieManager::CookieFilter &)filter
        resolve:(RCTPromiseResolveBlock)resolve
         reject:(RCTPromiseRejectBlock)reject
 {
-  [self handleGetAll:useWebKit resolve:resolve reject:reject];
+  [self handleGetAll:useWebKit
+             filter:CookieManagerPropsFromSpecFilter(filter)
+            resolve:resolve
+             reject:reject];
 }
 
-- (void)getAllAsArray:(NSNumber *)useWebKit
+- (void)getAllAsArray:(BOOL)useWebKit
+              filter:(JS::NativeCookieManager::CookieFilter &)filter
               resolve:(RCTPromiseResolveBlock)resolve
                reject:(RCTPromiseRejectBlock)reject
 {
-  [self handleGetAllAsArray:useWebKit resolve:resolve reject:reject];
+  [self handleGetAllAsArray:useWebKit
+                    filter:CookieManagerPropsFromSpecFilter(filter)
+                   resolve:resolve
+                    reject:reject];
 }
 
 - (void)flush:(NSString *)profile
@@ -515,8 +542,8 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
   [_impl deleteProfile:profile resolve:resolve reject:reject];
 }
 
-- (void)deleteAllProfilesWithResolve:(RCTPromiseResolveBlock)resolve
-                              reject:(RCTPromiseRejectBlock)reject
+- (void)deleteAllProfiles:(RCTPromiseResolveBlock)resolve
+                   reject:(RCTPromiseRejectBlock)reject
 {
   [_impl deleteAllProfilesWithResolve:resolve reject:reject];
 }

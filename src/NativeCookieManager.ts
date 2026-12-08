@@ -67,20 +67,23 @@ export interface Spec extends TurboModule {
   ): Promise<boolean>;
   getCookies(
     url: string,
-    useWebKit?: boolean,
-    matchURL?: boolean,
-    profile?: string
+    useWebKit: boolean,
+    matchURL: boolean,
+    profile: string | undefined,
+    filter: CookieFilter
   ): Promise<Cookies>;
   getAsArray(
     url: string,
-    useWebKit?: boolean,
-    matchURL?: boolean,
-    profile?: string
+    useWebKit: boolean,
+    matchURL: boolean,
+    profile: string | undefined,
+    filter: CookieFilter
   ): Promise<ReadonlyArray<Cookie>>;
   getCookieHeader(
     url: string,
-    useWebKit?: boolean,
-    profile?: string
+    useWebKit: boolean,
+    profile: string | undefined,
+    filter: CookieFilter
   ): Promise<string>;
   /**
    * @deprecated Retained for compatibility. For default-store flows, use your
@@ -98,8 +101,11 @@ export interface Spec extends TurboModule {
     iosClearWebKit: boolean,
     profile?: string
   ): Promise<boolean>;
-  getAll(useWebKit?: boolean): Promise<Cookies>;
-  getAllAsArray(useWebKit?: boolean): Promise<ReadonlyArray<Cookie>>;
+  getAll(useWebKit: boolean, filter: CookieFilter): Promise<Cookies>;
+  getAllAsArray(
+    useWebKit: boolean,
+    filter: CookieFilter
+  ): Promise<ReadonlyArray<Cookie>>;
   clearByName(
     url: string,
     name: string,

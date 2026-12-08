@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Platform, StyleSheet, Text, View } from 'react-native';
-import CookieManager from '@preeternal/react-native-cookie-manager';
+import CookieManager, {
+  isCookieManagerError,
+} from '@preeternal/react-native-cookie-manager';
 
 const URL = 'https://app.example.com';
 const COOKIE_NAME = 'ci_native_smoke';
@@ -131,7 +133,134 @@ export default function App() {
           throw new Error('CookieManager native round trip failed');
         }
 
+        assert(
+          await CookieManager.set(URL, {
+            name: `${COOKIE_NAME}_decoy`,
+            value: 'excluded',
+            path: '/',
+          }),
+          'Decoy cookie was not stored'
+        );
+        assert(
+          (await CookieManager.getAsArray(URL)).length === 2,
+          'Name-filter fixture must contain both cookies'
+        );
+
+        const filtered = await CookieManager.get(URL, {
+          filter: { name: COOKIE_NAME },
+        });
+        assert(
+          Object.keys(filtered).length === 1 &&
+            filtered[COOKIE_NAME]?.value === 'passed',
+          'Name-filtered read failed'
+        );
+        const filteredArray = await CookieManager.getAsArray(URL, {
+          filter: { name: COOKIE_NAME },
+        });
+        assert(
+          filteredArray.length === 1 &&
+            filteredArray[0]?.name === COOKIE_NAME &&
+            filteredArray[0]?.value === 'passed',
+          'Name-filtered array read failed'
+        );
+        const filteredHeader = await CookieManager.getCookieHeader(URL, {
+          filter: { name: COOKIE_NAME },
+        });
+        assert(
+          filteredHeader === `${COOKIE_NAME}=passed`,
+          'Name-filtered header read failed'
+        );
+
+        const missingOptions = { filter: { name: `${COOKIE_NAME}_missing` } };
+        assert(
+          Object.keys(await CookieManager.get(URL, missingOptions)).length ===
+            0,
+          'Missing-name object read was not empty'
+        );
+        assert(
+          (await CookieManager.getAsArray(URL, missingOptions)).length === 0,
+          'Missing-name array read was not empty'
+        );
+        assert(
+          (await CookieManager.getCookieHeader(URL, missingOptions)) === '',
+          'Missing-name header was not empty'
+        );
+
+        const scopedURL = `${URL}/account/profile`;
+        assert(
+          await CookieManager.set(scopedURL, {
+            name: COOKIE_NAME,
+            value: 'account',
+            path: '/account',
+          }),
+          'Scoped cookie was not stored'
+        );
+        assert(
+          (await CookieManager.getAsArray(scopedURL)).length === 3,
+          'Path-filter fixture must contain both paths and the decoy'
+        );
+
+        try {
+          const scopedOptions = {
+            filter: { name: COOKIE_NAME, path: '/account' },
+          };
+          const scoped = await CookieManager.getAsArray(
+            scopedURL,
+            scopedOptions
+          );
+          assert(
+            scoped.length === 1 &&
+              scoped[0]?.name === COOKIE_NAME &&
+              scoped[0]?.value === 'account',
+            'Attribute-filtered array read failed'
+          );
+          const scopedObject = await CookieManager.get(
+            scopedURL,
+            scopedOptions
+          );
+          assert(
+            Object.keys(scopedObject).length === 1 &&
+              scopedObject[COOKIE_NAME]?.value === 'account',
+            'Attribute-filtered object read failed'
+          );
+          assert(
+            (await CookieManager.getCookieHeader(scopedURL, scopedOptions)) ===
+              `${COOKIE_NAME}=account`,
+            'Attribute-filtered header read failed'
+          );
+          assert(
+            (
+              await CookieManager.get(scopedURL, {
+                filter: { name: COOKIE_NAME, path: '/' },
+              })
+            )[COOKIE_NAME]?.value === 'passed',
+            'Attribute-filtered object read lost the root variant before collapsing'
+          );
+        } catch (error) {
+          if (
+            Platform.OS !== 'android' ||
+            !isCookieManagerError(error) ||
+            error.code !== 'not_supported'
+          ) {
+            throw error;
+          }
+          console.log(
+            'CookieManager native smoke: attribute read filter unsupported by provider'
+          );
+        }
+
         if (Platform.OS === 'android') {
+          const quotedName = `${COOKIE_NAME}_quoted`;
+          await CookieManager.setFromResponse(
+            URL,
+            `${quotedName}="a=b"; Path=/`
+          );
+          assert(
+            (await CookieManager.getCookieHeader(URL, {
+              filter: { name: quotedName },
+            })) === `${quotedName}="a=b"`,
+            'Filtered header changed the quoted cookie value'
+          );
           await runAndroidProfileSmoke();
         }
 

@@ -102,9 +102,10 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
   override fun getCookies(
     url: String,
-    useWebKit: Boolean?,
-    matchURL: Boolean?,
+    useWebKit: Boolean,
+    matchURL: Boolean,
     profile: String?,
+    filter: ReadableMap,
     promise: Promise
   ) {
     if (url.isEmpty()) {
@@ -112,8 +113,17 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return
     }
 
+    val cookieFilter = try {
+      makeOptionalCookieFilter(filter)
+    } catch (e: Exception) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, e)
+      return
+    }
+
     try {
-      promise.resolve(createCookieList(readCookies(url, getCookieManager(profile))))
+      promise.resolve(
+        createCookieList(readCookies(url, getCookieManager(profile), cookieFilter))
+      )
     } catch (e: Exception) {
       promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
@@ -121,9 +131,10 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
   override fun getAsArray(
     url: String,
-    useWebKit: Boolean?,
-    matchURL: Boolean?,
+    useWebKit: Boolean,
+    matchURL: Boolean,
     profile: String?,
+    filter: ReadableMap,
     promise: Promise
   ) {
     if (url.isEmpty()) {
@@ -131,8 +142,17 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return
     }
 
+    val cookieFilter = try {
+      makeOptionalCookieFilter(filter)
+    } catch (e: Exception) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, e)
+      return
+    }
+
     try {
-      promise.resolve(createCookieArray(readCookies(url, getCookieManager(profile))))
+      promise.resolve(
+        createCookieArray(readCookies(url, getCookieManager(profile), cookieFilter))
+      )
     } catch (e: Exception) {
       promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
@@ -140,8 +160,9 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
 
   override fun getCookieHeader(
     url: String,
-    useWebKit: Boolean?,
+    useWebKit: Boolean,
     profile: String?,
+    filter: ReadableMap,
     promise: Promise
   ) {
     if (url.isEmpty()) {
@@ -149,9 +170,20 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       return
     }
 
+    val cookieFilter = try {
+      makeOptionalCookieFilter(filter)
+    } catch (e: Exception) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, e)
+      return
+    }
+
     try {
       val cookieManager = getCookieManager(profile)
-      promise.resolve(readCookieHeader(url) { cookieManager.getCookie(it) })
+      if (cookieFilter == null) {
+        promise.resolve(readCookieHeader(url) { cookieManager.getCookie(it) })
+      } else {
+        promise.resolve(cookieHeaderValue(readCookies(url, cookieManager, cookieFilter)))
+      }
     } catch (e: Exception) {
       promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
@@ -182,11 +214,15 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  override fun getAll(useWebKit: Boolean?, promise: Promise) {
+  override fun getAll(useWebKit: Boolean, filter: ReadableMap, promise: Promise) {
     promise.reject(CookieManagerErrorCode.NOT_SUPPORTED.value, GET_ALL_NOT_SUPPORTED)
   }
 
-  override fun getAllAsArray(useWebKit: Boolean?, promise: Promise) {
+  override fun getAllAsArray(
+    useWebKit: Boolean,
+    filter: ReadableMap,
+    promise: Promise
+  ) {
     promise.reject(CookieManagerErrorCode.NOT_SUPPORTED.value, GET_ALL_NOT_SUPPORTED)
   }
 
@@ -257,7 +293,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
 
     val deletionFilter = try {
-      makeCookieDeletionFilter(filter)
+      makeCookieFilter(filter)
     } catch (e: Exception) {
       promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, e)
       return
@@ -525,13 +561,24 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  private fun readCookies(url: String, cookieManager: CookieManager): List<ParsedCookie> {
+  private fun readCookies(
+    url: String,
+    cookieManager: CookieManager,
+    filter: CookieFilter? = null
+  ): List<ParsedCookie> {
     val cookieHeaders = readCookieHeaders(
       supportsDetailedRead = WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO),
       detailedReader = { CookieManagerCompat.getCookieInfo(cookieManager, url) },
       legacyReader = { cookieManager.getCookie(url) }
     )
-    return parseCookieReadResult(cookieHeaders)
+    if (filter?.requiresDetailedAttributes == true && cookieHeaders is CookieReadResult.Legacy) {
+      throw CookieManagerException(
+        CookieManagerErrorCode.NOT_SUPPORTED,
+        READ_FILTER_NOT_SUPPORTED
+      )
+    }
+    val cookies = parseCookieReadResult(cookieHeaders)
+    return filter?.let { filterCookies(cookies, it) } ?: cookies
   }
 
   private fun createCookieList(cookies: List<ParsedCookie>): WritableMap {
@@ -975,7 +1022,12 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
   }
 
-  private fun makeCookieDeletionFilter(filter: ReadableMap): CookieDeletionFilter {
+  private fun makeCookieFilter(filter: ReadableMap): CookieFilter {
+    val knownFields = setOf("name", "domain", "path", "secure")
+    filter.toHashMap().keys.firstOrNull { it !in knownFields }?.let { unknownField ->
+      throw IllegalArgumentException("Unknown cookie filter field: $unknownField")
+    }
+
     val name = if (filter.hasKey("name") && !filter.isNull("name")) {
       filter.getString("name")
     } else {
@@ -1006,7 +1058,14 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       throw IllegalArgumentException("Cookie filter must contain at least one field")
     }
 
-    return CookieDeletionFilter(name = name, domain = domain, path = path, secure = secure)
+    return CookieFilter(name = name, domain = domain, path = path, secure = secure)
+  }
+
+  private fun makeOptionalCookieFilter(filter: ReadableMap?): CookieFilter? {
+    if (filter == null || filter.toHashMap().isEmpty()) {
+      return null
+    }
+    return makeCookieFilter(filter)
   }
 
   private fun getAllCookieManagers(): List<CookieManager> {
@@ -1112,6 +1171,8 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       "clearByName requires GET_COOKIE_INFO support from the device's Android System WebView provider"
     private const val CLEAR_COOKIES_NOT_SUPPORTED =
       "clearCookies requires GET_COOKIE_INFO support from the device's Android System WebView provider"
+    private const val READ_FILTER_NOT_SUPPORTED =
+      "Cookie read filters for domain, path, or secure require GET_COOKIE_INFO support from the device's Android System WebView provider"
     private const val PROFILE_NOT_SUPPORTED =
       "Android WebView profiles require MULTI_PROFILE support from the device's System WebView provider"
     private const val INVALID_PROFILE_NAME = "The Android WebView profile name must not be empty"

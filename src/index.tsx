@@ -16,6 +16,7 @@ import {
   type CookieManagerErrorCode,
 } from './errors';
 
+/** Selects the native cookie store and, on Android, the WebView profile. */
 export type IOSCookieStoreOptions = {
   /** iOS-only cookie store: `foundation` or `webKit`; Android ignores it. */
   iosCookieStore?: IOSCookieStore;
@@ -25,10 +26,21 @@ export type IOSCookieStoreOptions = {
 
 export type AndroidProfileOptions = Pick<IOSCookieStoreOptions, 'profile'>;
 
+/** Options shared by the cookie-reading methods. */
+export type CookieReadOptions = IOSCookieStoreOptions & {
+  /**
+   * Restricts the result after the method's normal URL/store selection.
+   * All supplied fields must match; an empty filter is invalid.
+   */
+  filter?: CookieFilter;
+};
+
 /**
- * Selects cookies to remove. An omitted field does not limit the search.
- * For example, `{ domain: 'example.com' }` matches every cookie name and path
- * stored for that domain when the selected platform can enumerate them.
+ * Restricts a read or cleanup operation. All supplied fields are combined with
+ * exact matching; an omitted field does not limit the result. Domain matching
+ * ignores case and one leading dot, while `name` and `path` are exact and
+ * `secure: false` matches cookies without the Secure attribute. An empty
+ * filter is invalid.
  */
 export type { CookieFilter };
 
@@ -41,9 +53,15 @@ export type GetCookieOptions = IOSCookieStoreOptions & {
    * unnecessary there and does not change their results.
    */
   match?: 'url';
+  /**
+   * Further restricts the URL-selected result by exact cookie attributes.
+   * This is independent from `match: 'url'` and only narrows that result.
+   */
+  filter?: CookieFilter;
 };
 
 export type RemoveSessionCookiesOptions = AndroidProfileOptions & {
+  /** iOS store selection; defaults to both stores. */
   iosCookieStore?: IOSCookieStore | 'both';
 };
 
@@ -244,24 +262,78 @@ const withIOSCookieStore = <Result,>(
 };
 
 type IOSCookieStoreMethod<Result> = {
+  /** Selects the iOS store or Android profile and runs the operation. */
   (options?: IOSCookieStoreOptions): Promise<Result>;
   /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
   (useWebKit?: boolean): Promise<Result>;
 };
 
-type IOSCookieStoreURLMethod<Result> = {
-  (url: string, options?: IOSCookieStoreOptions): Promise<Result>;
+type GetAllMethod = {
+  /**
+   * Reads every cookie from the selected iOS store and applies `filter`.
+   * Android rejects this method with `not_supported`.
+   * @param options iOS store selection and optional filter.
+   */
+  (options?: CookieReadOptions): Promise<Cookies>;
   /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
-  (url: string, useWebKit?: boolean): Promise<Result>;
+  (useWebKit?: boolean): Promise<Cookies>;
 };
 
-type GetCookieURLMethod<Result> = {
-  (url: string, options?: GetCookieOptions): Promise<Result>;
+type GetAllAsArrayMethod = {
+  /**
+   * Reads every cookie from the selected iOS store without collapsing names.
+   * The filter is applied before the array is returned. Android rejects this
+   * method with `not_supported`.
+   * @param options iOS store selection and optional filter.
+   */
+  (options?: CookieReadOptions): Promise<ReadonlyArray<Cookie>>;
   /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
-  (url: string, useWebKit?: boolean): Promise<Result>;
+  (useWebKit?: boolean): Promise<ReadonlyArray<Cookie>>;
+};
+
+type GetCookieMethod = {
+  /**
+   * Reads cookies selected by the URL and store/profile options. `filter` is
+   * applied after URL selection and before same-name cookies are collapsed.
+   * @param url URL used by the selected native store.
+   * @param options Store/profile selection, optional `match: 'url'`, and filter.
+   */
+  (url: string, options?: GetCookieOptions): Promise<Cookies>;
+  /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
+  (url: string, useWebKit?: boolean): Promise<Cookies>;
+};
+
+type GetAsArrayMethod = {
+  /**
+   * Reads URL-selected cookies without collapsing same-name variants. The
+   * filter is applied before the array is returned.
+   * @param url URL used by the selected native store.
+   * @param options Store/profile selection, optional `match: 'url'`, and filter.
+   */
+  (url: string, options?: GetCookieOptions): Promise<ReadonlyArray<Cookie>>;
+  /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
+  (url: string, useWebKit?: boolean): Promise<ReadonlyArray<Cookie>>;
+};
+
+type GetCookieHeaderMethod = {
+  /**
+   * Returns URL-selected cookies as a `Cookie` request-header value. Filtering
+   * happens before the header is assembled, so duplicate names are preserved.
+   * @param url URL whose applicable cookies should be read.
+   * @param options Store/profile selection and optional filter.
+   */
+  (url: string, options?: CookieReadOptions): Promise<string>;
+  /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
+  (url: string, useWebKit?: boolean): Promise<string>;
 };
 
 type ClearByName = {
+  /**
+   * Removes every same-name cookie visible to the supplied URL.
+   * @param url URL used to determine visible domains and paths on Android.
+   * @param name Exact cookie name.
+   * @param options Store/profile selection.
+   */
   (
     url: string,
     name: string,
@@ -355,7 +427,30 @@ const normalizeCookieFilter = (filter: CookieFilter): CookieFilter => {
   return filter;
 };
 
+const normalizeOptionalCookieFilter = (
+  optionsOrUseWebKit: unknown
+): CookieFilter | undefined => {
+  if (
+    typeof optionsOrUseWebKit !== 'object' ||
+    optionsOrUseWebKit === null ||
+    Array.isArray(optionsOrUseWebKit)
+  ) {
+    return undefined;
+  }
+
+  const filter = (optionsOrUseWebKit as { filter?: unknown }).filter;
+  return filter === undefined
+    ? undefined
+    : normalizeCookieFilter(filter as CookieFilter);
+};
+
 type SetCookie = {
+  /**
+   * Validates and stores one structured cookie.
+   * @param url URL whose host provides the cookie context.
+   * @param cookie Cookie name, value, scope, and attributes.
+   * @param options Store/profile selection and optional migration validation mode.
+   */
   (url: string, cookie: Cookie, options?: SetCookieOptions): Promise<boolean>;
   /**
    * @deprecated Use the options overload, for example
@@ -419,17 +514,27 @@ const set: SetCookie = (
   );
 };
 
-const getAll: IOSCookieStoreMethod<Cookies> = (optionsOrUseWebKit) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.getAll(useWebKit)
-  );
+const getAll: GetAllMethod = (optionsOrUseWebKit) => {
+  try {
+    const filter = normalizeOptionalCookieFilter(optionsOrUseWebKit);
+    return withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
+      CookieManagerNative.getAll(useWebKit, filter ?? {})
+    );
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
 
-const getAllAsArray: IOSCookieStoreMethod<ReadonlyArray<Cookie>> = (
-  optionsOrUseWebKit
-) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
-    CookieManagerNative.getAllAsArray(useWebKit)
-  );
+const getAllAsArray: GetAllAsArrayMethod = (optionsOrUseWebKit) => {
+  try {
+    const filter = normalizeOptionalCookieFilter(optionsOrUseWebKit);
+    return withIOSCookieStore(optionsOrUseWebKit, (useWebKit) =>
+      CookieManagerNative.getAllAsArray(useWebKit, filter ?? {})
+    );
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
 
 const clearAll: IOSCookieStoreMethod<boolean> = (optionsOrUseWebKit) =>
   withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
@@ -438,7 +543,7 @@ const clearAll: IOSCookieStoreMethod<boolean> = (optionsOrUseWebKit) =>
 
 const normalizeGetCookieOptions = (
   optionsOrUseWebKit: GetCookieOptions | boolean | undefined
-): { useWebKit: boolean; matchURL: boolean } => {
+): { useWebKit: boolean; matchURL: boolean; filter?: CookieFilter } => {
   const useWebKit = normalizeIOSCookieStore(optionsOrUseWebKit);
 
   if (
@@ -459,6 +564,7 @@ const normalizeGetCookieOptions = (
       !Array.isArray(optionsOrUseWebKit)
         ? optionsOrUseWebKit.match === 'url'
         : false,
+    filter: normalizeOptionalCookieFilter(optionsOrUseWebKit),
   };
 };
 
@@ -467,42 +573,60 @@ const withGetCookieOptions = <Result,>(
   operation: (
     useWebKit: boolean,
     matchURL: boolean,
-    profile: string | undefined
+    profile: string | undefined,
+    filter: CookieFilter | undefined
   ) => Promise<Result>
 ): Promise<Result> => {
   try {
-    const { useWebKit, matchURL } =
+    const { useWebKit, matchURL, filter } =
       normalizeGetCookieOptions(optionsOrUseWebKit);
     return operation(
       useWebKit,
       matchURL,
-      normalizeAndroidProfile(optionsOrUseWebKit)
+      normalizeAndroidProfile(optionsOrUseWebKit),
+      filter
     );
   } catch (error) {
     return Promise.reject(error);
   }
 };
 
-const get: GetCookieURLMethod<Cookies> = (url, optionsOrUseWebKit) =>
-  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL, profile) =>
-    CookieManagerNative.getCookies(url, useWebKit, matchURL, profile)
+const get: GetCookieMethod = (url, optionsOrUseWebKit) =>
+  withGetCookieOptions(
+    optionsOrUseWebKit,
+    (useWebKit, matchURL, profile, filter) =>
+      CookieManagerNative.getCookies(
+        url,
+        useWebKit,
+        matchURL,
+        profile,
+        filter ?? {}
+      )
   );
 
-const getAsArray: GetCookieURLMethod<ReadonlyArray<Cookie>> = (
-  url,
-  optionsOrUseWebKit
-) =>
-  withGetCookieOptions(optionsOrUseWebKit, (useWebKit, matchURL, profile) =>
-    CookieManagerNative.getAsArray(url, useWebKit, matchURL, profile)
+const getAsArray: GetAsArrayMethod = (url, optionsOrUseWebKit) =>
+  withGetCookieOptions(
+    optionsOrUseWebKit,
+    (useWebKit, matchURL, profile, filter) =>
+      CookieManagerNative.getAsArray(
+        url,
+        useWebKit,
+        matchURL,
+        profile,
+        filter ?? {}
+      )
   );
 
-const getCookieHeader: IOSCookieStoreURLMethod<string> = (
-  url,
-  optionsOrUseWebKit
-) =>
-  withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
-    CookieManagerNative.getCookieHeader(url, useWebKit, profile)
-  );
+const getCookieHeader: GetCookieHeaderMethod = (url, optionsOrUseWebKit) => {
+  try {
+    const filter = normalizeOptionalCookieFilter(optionsOrUseWebKit);
+    return withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
+      CookieManagerNative.getCookieHeader(url, useWebKit, profile, filter ?? {})
+    );
+  } catch (error) {
+    return Promise.reject(error);
+  }
+};
 
 const clearByName: ClearByName = (url, name, optionsOrUseWebKit) =>
   withIOSCookieStore(optionsOrUseWebKit, (useWebKit, profile) =>
@@ -530,15 +654,75 @@ const clearCookies = (
 };
 
 const CookieManager = {
+  /**
+   * Subscribes to invalidation events from Foundation and the default iOS
+   * WebKit store. The event is a signal to reread; it contains no cookie
+   * delta. Android rejects this method with `not_supported`.
+   * @param listener Callback invoked with the changed iOS store.
+   */
   addCookieChangeListener,
-  getAll,
-  getAllAsArray,
-  clearAll,
-  clearAllStores: () => CookieManagerNative.clearAllStores(),
+  /**
+   * Reads cookies selected by the URL and store/profile options.
+   * `filter` is applied after normal URL selection and all supplied fields
+   * must match. Cookies with the same name collapse to the last returned item.
+   * @param url URL used by the selected native store.
+   * @param options Store/profile selection, optional `match: 'url'`, and filter.
+   */
   get,
+  /**
+   * Reads URL-selected cookies without collapsing same-name domain/path
+   * variants. `filter` is applied before the array is returned.
+   * @param url URL used by the selected native store.
+   * @param options Store/profile selection, optional `match: 'url'`, and filter.
+   */
   getAsArray,
+  /**
+   * Returns the URL-selected cookies as a `Cookie` request-header value.
+   * Filtering happens before the header is assembled, so duplicate names are
+   * preserved. Android attribute filters require `GET_COOKIE_INFO` support;
+   * name-only filters also work with legacy providers.
+   * @param url URL whose applicable cookies should be read.
+   * @param options Store/profile selection and optional filter.
+   */
   getCookieHeader,
+  /**
+   * Reads every cookie from the selected iOS store, then applies `filter`.
+   * Android rejects this method with `not_supported`.
+   * @param options iOS store selection and optional filter.
+   */
+  getAll,
+  /**
+   * Reads every cookie from the selected iOS store without collapsing names.
+   * The filter is applied before the array is returned. Android rejects this
+   * method with `not_supported`.
+   * @param options iOS store selection and optional filter.
+   */
+  getAllAsArray,
+  /**
+   * Removes all cookies from one selected store or Android profile.
+   * @param options Selects iOS Foundation/WebKit or an Android profile.
+   */
+  clearAll,
+  /**
+   * Removes cookies from all accessible stores and Android profiles. Profile
+   * definitions and other profile data are preserved.
+   */
+  clearAllStores: () => CookieManagerNative.clearAllStores(),
+  /**
+   * Validates and stores one structured cookie.
+   * @param url URL whose host provides the cookie context.
+   * @param cookie Cookie name, value, scope, and attributes.
+   * @param options Store/profile selection and optional migration validation mode.
+   */
   set,
+  /**
+   * Removes every same-name cookie visible to the supplied URL.
+   * This preserves the existing broad `clearByName()` contract; use
+   * `clearCookies()` for exact name/domain/path/Secure matching.
+   * @param url URL used to determine visible domains and paths on Android.
+   * @param name Exact cookie name.
+   * @param options Store/profile selection.
+   */
   clearByName,
   /**
    * Removes every cookie matching the supplied filter in the selected store.
@@ -568,6 +752,12 @@ const CookieManager = {
    * support from the installed WebView provider.
    */
   clearCookies,
+  /**
+   * Waits for Android cookie persistence for the selected profile. Mutations
+   * already flush before resolving, so call this only after external native
+   * changes. It is a no-op on iOS.
+   * @param options Android profile selection.
+   */
   flush: (options: AndroidProfileOptions = {}) => {
     try {
       const profile = normalizeAndroidProfile(options);
@@ -578,7 +768,18 @@ const CookieManager = {
       return Promise.reject(error);
     }
   },
+  /**
+   * Removes session cookies while preserving persistent cookies. iOS selects
+   * both stores by default; Android selects its default or named profile.
+   * @param options Store/profile selection.
+   */
   removeSessionCookies,
+  /**
+   * Imports one raw `Set-Cookie` header into the selected store.
+   * @param url URL providing the cookie's host context.
+   * @param cookieHeader One complete header value; call once per header.
+   * @param options Android profile selection.
+   */
   setFromResponse: (
     url: string,
     cookie: string,
@@ -594,8 +795,17 @@ const CookieManager = {
       return Promise.reject(error);
     }
   },
+  /**
+   * Deletes one named Android WebView profile and its profile-scoped data.
+   * Unmount WebViews using the profile first. iOS rejects as unsupported.
+   * @param profile Non-empty Android WebView profile name.
+   */
   deleteProfile: (profile: string) =>
     CookieManagerNative.deleteProfile(profile),
+  /**
+   * Attempts to delete every named Android WebView profile and reports each
+   * accepted or failed deletion separately. The default profile is preserved.
+   */
   deleteAllProfiles: () => CookieManagerNative.deleteAllProfiles(),
   /**
    * @deprecated Retained for compatibility. For default-store flows, make the

@@ -365,6 +365,69 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
       );
     });
 
+    await run(`${store.label}: read filters`, async () => {
+      const filter = { name: DUPLICATE_COOKIE, path: '/account' } as const;
+
+      let filtered: ReadonlyArray<Cookie>;
+      try {
+        filtered = await CookieManager.getAsArray(TEST_URL, {
+          iosCookieStore: store.iosCookieStore,
+          filter,
+        });
+      } catch (error) {
+        if (
+          Platform.OS === 'android' &&
+          isCookieManagerError(error) &&
+          error.code === 'not_supported'
+        ) {
+          throw new SkippedCheck(
+            'Android System WebView does not expose cookie attributes'
+          );
+        }
+        throw error;
+      }
+
+      assert(
+        filtered.length === 1 && filtered[0]?.value === 'account',
+        'getAsArray() did not apply the read filter'
+      );
+
+      const collapsed = await CookieManager.get(TEST_URL, {
+        iosCookieStore: store.iosCookieStore,
+        filter,
+      });
+      assert(
+        collapsed[DUPLICATE_COOKIE]?.value === 'account',
+        'get() did not apply the read filter'
+      );
+
+      const header = await CookieManager.getCookieHeader(TEST_URL, {
+        iosCookieStore: store.iosCookieStore,
+        filter,
+      });
+      assert(
+        header === `${DUPLICATE_COOKIE}=account`,
+        'getCookieHeader() did not apply the read filter'
+      );
+
+      if (Platform.OS === 'ios') {
+        const all = await CookieManager.getAll({
+          iosCookieStore: store.iosCookieStore,
+          filter,
+        });
+        const allAsArray = await CookieManager.getAllAsArray({
+          iosCookieStore: store.iosCookieStore,
+          filter,
+        });
+        assert(
+          all[DUPLICATE_COOKIE]?.value === 'account' &&
+            allAsArray.length === 1 &&
+            allAsArray[0]?.value === 'account',
+          'getAll() read filters did not match'
+        );
+      }
+    });
+
     await run(`${store.label}: clearCookies path filter`, async () => {
       await CookieManager.clearCookies(
         TEST_URL,

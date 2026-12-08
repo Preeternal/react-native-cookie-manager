@@ -11,12 +11,7 @@ internal sealed interface CookieDeletionPlan {
   data class Ready(val headers: List<String>) : CookieDeletionPlan
 }
 
-internal data class CookieDeletionFilter(
-  val name: String? = null,
-  val domain: String? = null,
-  val path: String? = null,
-  val secure: Boolean? = null
-)
+internal typealias CookieDeletionFilter = CookieFilter
 
 internal fun planCookieDeletion(
   name: String,

@@ -135,6 +135,96 @@ class CookieReadLogicTest {
   }
 
   @Test
+  fun filtersDetailedCookiesByEveryProvidedField() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "session=account; domain=.Example.COM; path=/account; secure",
+          "session=root; domain=example.com; path=/; secure",
+          "session=plain; domain=example.com; path=/account"
+        )
+      )
+    )
+
+    val filtered = filterCookies(
+      cookies,
+      CookieFilter(
+        name = "session",
+        domain = "example.com",
+        path = "/account",
+        secure = true
+      )
+    )
+
+    assertEquals(1, filtered.size)
+    assertEquals("account", filtered.single().value)
+  }
+
+  @Test
+  fun filtersLegacyReadsByNameOnly() {
+    val cookies = parseCookieReadResult(CookieReadResult.Legacy("session=abc; theme=dark"))
+
+    val filtered = filterCookies(cookies, CookieFilter(name = "session"))
+
+    assertEquals(1, filtered.size)
+    assertEquals("abc", filtered.single().value)
+  }
+
+  @Test
+  fun preservesSecureFalseAsAnExactFilter() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "session=plain; domain=example.com; path=/",
+          "session=secure; domain=example.com; path=/; secure"
+        )
+      )
+    )
+
+    val filtered = filterCookies(cookies, CookieFilter(secure = false))
+
+    assertEquals(listOf("plain"), filtered.map { it.value })
+  }
+
+  @Test
+  fun preservesRawValuesInNameFilteredHeadersOnBothProviders() {
+    val pairs = listOf("session=\"a=b\"", "theme=dark", "session=", "session=\"\"")
+    val results = listOf(
+      CookieReadResult.Legacy(pairs.joinToString("; ")),
+      CookieReadResult.Detailed(pairs.map { "$it; Domain=example.com; Path=/" })
+    )
+
+    for (result in results) {
+      val cookies = parseCookieReadResult(result)
+      assertEquals(
+        "session=\"a=b\"; session=; session=\"\"",
+        cookieHeaderValue(filterCookies(cookies, CookieFilter(name = "session")))
+      )
+      assertEquals(
+        "",
+        cookieHeaderValue(filterCookies(cookies, CookieFilter(name = "missing")))
+      )
+    }
+  }
+
+  @Test
+  fun preservesQuotedValueWhenFilteringHeaderByPath() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "session=\"root\"; Domain=example.com; Path=/",
+          "session=\"account\"; Domain=example.com; Path=/account"
+        )
+      )
+    )
+
+    assertEquals(
+      "session=\"account\"",
+      cookieHeaderValue(filterCookies(cookies, CookieFilter(path = "/account")))
+    )
+  }
+
+  @Test
   fun convertsExpiresAttributeToAbsoluteTime() {
     val parsedAt = System.currentTimeMillis()
     val expectedExpiresAt = ((parsedAt + 3_600_000L) / 1000L) * 1000L

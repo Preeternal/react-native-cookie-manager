@@ -14,6 +14,7 @@ jest.mock('@preeternal/react-native-cookie-manager', () => ({
     clearByName: jest.fn(async () => true),
     get: jest.fn(async () => ({})),
     getAll: jest.fn(async () => ({})),
+    getAllAsArray: jest.fn(async () => []),
     getAsArray: jest.fn(async () => []),
     getCookieHeader: jest.fn(async () => ''),
     removeSessionCookies: jest.fn(async () => true),

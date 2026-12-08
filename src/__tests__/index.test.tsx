@@ -312,9 +312,10 @@ describe('iOS cookie store options', () => {
       'https://example.com',
       false,
       false,
-      undefined
+      undefined,
+      {}
     );
-    expect(mockGetAll).toHaveBeenCalledWith(false);
+    expect(mockGetAll).toHaveBeenCalledWith(false, {});
     expect(mockClearAll).toHaveBeenCalledWith(false, undefined);
   });
 
@@ -333,21 +334,24 @@ describe('iOS cookie store options', () => {
       'https://example.com',
       true,
       false,
-      undefined
+      undefined,
+      {}
     );
     expect(mockGetAsArray).toHaveBeenCalledWith(
       'https://example.com',
       true,
       false,
-      undefined
+      undefined,
+      {}
     );
     expect(mockGetCookieHeader).toHaveBeenCalledWith(
       'https://example.com',
       true,
-      undefined
+      undefined,
+      {}
     );
-    expect(mockGetAll).toHaveBeenCalledWith(true);
-    expect(mockGetAllAsArray).toHaveBeenCalledWith(true);
+    expect(mockGetAll).toHaveBeenCalledWith(true, {});
+    expect(mockGetAllAsArray).toHaveBeenCalledWith(true, {});
     expect(mockClearAll).toHaveBeenCalledWith(true, undefined);
     expect(mockClearByName).toHaveBeenCalledWith(
       'https://example.com',
@@ -370,14 +374,66 @@ describe('iOS cookie store options', () => {
       'https://example.com/account',
       true,
       true,
-      undefined
+      undefined,
+      {}
     );
     expect(mockGetAsArray).toHaveBeenCalledWith(
       'https://example.com/account',
       true,
       true,
-      undefined
+      undefined,
+      {}
     );
+  });
+
+  it('forwards a read filter to every supported read method', async () => {
+    const filter = {
+      name: 'session',
+      domain: 'EXAMPLE.com',
+      path: '/account',
+      secure: false,
+    } as const;
+    const options = { iosCookieStore: 'webKit', filter } as const;
+
+    await CookieManager.get('https://example.com/account', options);
+    await CookieManager.getAsArray('https://example.com/account', options);
+    await CookieManager.getCookieHeader('https://example.com/account', options);
+    await CookieManager.getAll(options);
+    await CookieManager.getAllAsArray(options);
+
+    expect(mockGetCookies).toHaveBeenCalledWith(
+      'https://example.com/account',
+      true,
+      false,
+      undefined,
+      filter
+    );
+    expect(mockGetAsArray).toHaveBeenCalledWith(
+      'https://example.com/account',
+      true,
+      false,
+      undefined,
+      filter
+    );
+    expect(mockGetCookieHeader).toHaveBeenCalledWith(
+      'https://example.com/account',
+      true,
+      undefined,
+      filter
+    );
+    expect(mockGetAll).toHaveBeenCalledWith(true, filter);
+    expect(mockGetAllAsArray).toHaveBeenCalledWith(true, filter);
+  });
+
+  it.each([
+    [{}, 'Cookie filter must contain at least one field'],
+    [{ secure: 'false' }, 'Cookie filter secure must be a boolean'],
+    [{ path: 'account' }, 'Cookie filter path must start with "/"'],
+  ])('rejects invalid read filter %j', async (filter, message) => {
+    await expect(
+      CookieManager.get('https://example.com', { filter } as never)
+    ).rejects.toMatchObject({ code: 'invalid_cookie', message });
+    expect(mockGetCookies).not.toHaveBeenCalled();
   });
 
   it('rejects an unknown URL matching option before reaching native code', async () => {
@@ -402,9 +458,10 @@ describe('iOS cookie store options', () => {
       'https://example.com',
       true,
       false,
-      undefined
+      undefined,
+      {}
     );
-    expect(mockGetAll).toHaveBeenCalledWith(true);
+    expect(mockGetAll).toHaveBeenCalledWith(true, {});
     expect(mockClearByName).toHaveBeenCalledWith(
       'https://example.com',
       'session',
@@ -552,18 +609,21 @@ describe('Android profile options', () => {
       'https://example.com',
       false,
       false,
-      'account-a'
+      'account-a',
+      {}
     );
     expect(mockGetAsArray).toHaveBeenCalledWith(
       'https://example.com',
       false,
       false,
-      'account-a'
+      'account-a',
+      {}
     );
     expect(mockGetCookieHeader).toHaveBeenCalledWith(
       'https://example.com',
       false,
-      'account-a'
+      'account-a',
+      {}
     );
     expect(mockGetFromResponse).toHaveBeenCalledWith(
       'https://example.com',

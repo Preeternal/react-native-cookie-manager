@@ -23,6 +23,7 @@ struct CookieFilter {
   }
 
   private func normalizeDomain(_ value: String) -> String {
-    value.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "."))
+    let lowercased = value.lowercased()
+    return lowercased.hasPrefix(".") ? String(lowercased.dropFirst()) : lowercased
   }
 }

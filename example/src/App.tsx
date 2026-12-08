@@ -125,44 +125,80 @@ export default function App() {
     return buildUrlForDomain(domain);
   }, [domainInput]);
 
-  const refreshCookies = useCallback(async (urlToInspect: string) => {
-    const snapshot: Record<string, unknown> = {
-      inspectUrl: urlToInspect,
-    };
-    const errors: Record<string, string> = {};
+  const refreshCookies = useCallback(
+    async (urlToInspect: string) => {
+      const normalizedDomain =
+        normalizeDomainInput(domainInput) || DEFAULT_DOMAIN;
+      const readFilter = { domain: normalizedDomain, path: '/' } as const;
+      const snapshot: Record<string, unknown> = {
+        inspectUrl: urlToInspect,
+        readFilter,
+      };
+      const errors: Record<string, string> = {};
 
-    try {
-      snapshot.sharedForUrl = await CookieManager.get(urlToInspect);
-    } catch (error) {
-      errors.sharedForUrl = describeError(error);
-    }
-
-    if (Platform.OS === 'ios') {
       try {
-        snapshot.webKitForUrl = await CookieManager.get(urlToInspect, {
-          iosCookieStore: 'webKit',
+        snapshot.sharedForUrl = await CookieManager.get(urlToInspect);
+      } catch (error) {
+        errors.sharedForUrl = describeError(error);
+      }
+
+      try {
+        snapshot.filteredForUrl = await CookieManager.get(urlToInspect, {
+          filter: readFilter,
         });
+        snapshot.filteredForUrlAsArray = await CookieManager.getAsArray(
+          urlToInspect,
+          { filter: readFilter }
+        );
+        snapshot.filteredHeader = await CookieManager.getCookieHeader(
+          urlToInspect,
+          { filter: readFilter }
+        );
       } catch (error) {
-        errors.webKitForUrl = describeError(error);
+        errors.filteredForUrl = describeError(error);
       }
 
-      try {
-        snapshot.allShared = await CookieManager.getAll();
-      } catch (error) {
-        errors.allShared = describeError(error);
+      if (Platform.OS === 'ios') {
+        try {
+          snapshot.webKitForUrl = await CookieManager.get(urlToInspect, {
+            iosCookieStore: 'webKit',
+          });
+        } catch (error) {
+          errors.webKitForUrl = describeError(error);
+        }
+
+        try {
+          snapshot.allShared = await CookieManager.getAll();
+        } catch (error) {
+          errors.allShared = describeError(error);
+        }
+
+        try {
+          snapshot.filteredAllShared = await CookieManager.getAll({
+            filter: readFilter,
+          });
+          snapshot.filteredAllSharedAsArray = await CookieManager.getAllAsArray(
+            {
+              filter: readFilter,
+            }
+          );
+        } catch (error) {
+          errors.filteredAllShared = describeError(error);
+        }
+
+        try {
+          snapshot.allWebKit = await CookieManager.getAll({
+            iosCookieStore: 'webKit',
+          });
+        } catch (error) {
+          errors.allWebKit = describeError(error);
+        }
       }
 
-      try {
-        snapshot.allWebKit = await CookieManager.getAll({
-          iosCookieStore: 'webKit',
-        });
-      } catch (error) {
-        errors.allWebKit = describeError(error);
-      }
-    }
-
-    setOutput(JSON.stringify({ ...snapshot, errors }, null, 2));
-  }, []);
+      setOutput(JSON.stringify({ ...snapshot, errors }, null, 2));
+    },
+    [domainInput]
+  );
 
   const addCookieForDomain = useCallback(async () => {
     const normalizedDomain = normalizeDomainInput(domainInput);
@@ -367,6 +403,11 @@ export default function App() {
         </View>
         <Text style={styles.status}>{status}</Text>
         <Text style={styles.subtitle}>Current inspect URL: {inspectUrl}</Text>
+        <Text>
+          Refresh also demonstrates the optional read filter with the current
+          domain and root path. The filtered object, array, header, and iOS
+          whole-store reads are included in the JSON below.
+        </Text>
         <View style={styles.output}>
           <Text style={styles.mono}>{output}</Text>
         </View>
