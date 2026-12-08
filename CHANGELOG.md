@@ -16,7 +16,7 @@
 
 ### Template & example
 
-- Updated to the latest React Native library template with React Native `0.88.1`, React `19.3.0`, and refreshed dependencies.
+- Updated to the latest React Native library template with React Native `0.88.2`, React `19.3.0`, and refreshed dependencies.
 - Migrated the iOS example to the React Native 0.88 scene delegate layout.
 - Replaced the separate SwiftPM example with one example supporting both CocoaPods and Swift Package Manager.
 - Updated CI to build the same example through both CocoaPods and Swift Package Manager.
@@ -32,7 +32,8 @@
 
 - Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, and preservation of Android WebView cookie policy.
 - Kept Android provider coverage explicit: detailed reads use `GET_COOKIE_INFO` when the installed System WebView supports it, while legacy name/value reads and the documented `not_supported` path remain covered for providers without that feature.
-- Extended Expo prebuild checks to cover both an explicit WebKit override and default dependency resolution.
+- Extended Expo tarball installation and prebuild checks to cover SDK 58 and the latest SDK, with TypeScript and native cookie round-trip checks in an SDK 58 development build.
+- Added a clean React Native `0.89.0-rc.5` tarball installation smoke covering TypeScript exports, Android autolinking, Codegen, and a native cookie round trip on an emulator.
 
 ---
 

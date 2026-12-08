@@ -52,6 +52,9 @@ jobs:
       - name: Test example subscription lifecycle
         run: yarn test:example
 
+      - name: Test Android installation smoke runner
+        run: node --test scripts/android-install-smoke.test.mjs
+
   build-library:
     runs-on: ubuntu-latest
 
@@ -67,8 +70,19 @@ jobs:
 
   expo-prebuild:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: latest
+            template: blank-typescript
+            expected-expo-major: ''
+          - name: sdk-58
+            template: expo-template-blank-typescript@58
+            expected-expo-major: '58'
     env:
-      EXPO_WORK_DIR: ${{ github.workspace }}/.tmp/expo-prebuild
+      EXPO_WORK_DIR: ${{ github.workspace }}/.tmp/expo-prebuild-${{ matrix.name }}
+      EXPO_EXPECTED_MAJOR: ${{ matrix.expected-expo-major }}
 
     steps:
       - name: Checkout
@@ -87,15 +101,35 @@ jobs:
         run: |
           set -euo pipefail
 
-          PACKAGE_TGZ="$(npm pack --silent --ignore-scripts | tail -n1)"
+          yarn prepare
+          PACKAGE_TGZ="$(node -e 'const pkg = require("./package.json"); console.log(`${pkg.name.replace(/^@/, "").replace("/", "-")}-${pkg.version}.tgz`);')"
+          npm pack --silent --ignore-scripts >/dev/null
+          test -f "$PACKAGE_TGZ"
+          echo "EXPO_PACKAGE_TGZ=$PACKAGE_TGZ" >> "$GITHUB_ENV"
           rm -rf "$EXPO_WORK_DIR"
           mkdir -p "$EXPO_WORK_DIR"
 
-          npx --yes create-expo-app@latest "$EXPO_WORK_DIR/app" --template blank-typescript --yes --no-install
+          npx --yes create-expo-app@latest "$EXPO_WORK_DIR/app" \
+            --template "${{ matrix.template }}" --yes --no-install --no-agents-md
 
           cd "$EXPO_WORK_DIR/app"
           npm install
           npm install --ignore-scripts "$GITHUB_WORKSPACE/$PACKAGE_TGZ"
+
+          if [[ "$EXPO_EXPECTED_MAJOR" == '58' ]]; then
+            npx expo install expo-dev-client
+            cp "$GITHUB_WORKSPACE/example/ci/native-smoke-app.tsx" App.tsx
+            npx tsc --noEmit
+          fi
+
+          node -e '
+            const expo = require("./node_modules/expo/package.json");
+            const expected = process.env.EXPO_EXPECTED_MAJOR;
+            console.log(`Expo SDK package: ${expo.version}`);
+            if (expected && expo.version.split(".")[0] !== expected) {
+              throw new Error(`Expected Expo SDK ${expected}, got ${expo.version}`);
+            }
+          '
 
           node -e '
             const fs = require("node:fs");
@@ -169,6 +203,17 @@ jobs:
               --no-daemon --console=plain 2>&1 | tee "$EXPO_WORK_DIR/webkit-default.log"
           )
 
+      - name: Expo SDK 58 development-build smoke test
+        if: matrix.name == 'sdk-58'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 37
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
+          disable-animations: true
+          script: bash "$GITHUB_WORKSPACE/scripts/android-install-smoke.sh" expo "$EXPO_WORK_DIR/app" "$EXPO_WORK_DIR/native-smoke"
+
       - name: Print Expo prebuild diagnostics
         if: always()
         run: |
@@ -202,7 +247,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: expo-prebuild-diagnostics
+          name: expo-prebuild-diagnostics-${{ matrix.name }}
           if-no-files-found: warn
           path: |
             ${{ env.EXPO_WORK_DIR }}/prebuild.log
@@ -213,10 +258,93 @@ jobs:
             ${{ env.EXPO_WORK_DIR }}/expo-config-default.json
             ${{ env.EXPO_WORK_DIR }}/expo-config.stderr.log
             ${{ env.EXPO_WORK_DIR }}/expo-config-default.stderr.log
+            ${{ env.EXPO_WORK_DIR }}/native-smoke/
 
       - name: Cleanup Expo prebuild workspace
         if: always()
         run: rm -rf "$EXPO_WORK_DIR"
+
+  react-native-089-rc-smoke:
+    runs-on: ubuntu-latest
+    env:
+      RN_WORK_DIR: ${{ github.workspace }}/.tmp/react-native-089-rc-smoke
+      RN_VERSION: 0.89.0-rc.5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Setup
+        uses: ./.github/actions/setup
+
+      - name: Install JDK
+        uses: actions/setup-java@77dd5b2ce225ea11469928ac317850245a74ae78 # v6.2.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Install package in a clean React Native RC app
+        run: |
+          set -euo pipefail
+
+          yarn prepare
+          PACKAGE_TGZ="$(node -e 'const pkg = require("./package.json"); console.log(`${pkg.name.replace(/^@/, "").replace("/", "-")}-${pkg.version}.tgz`);')"
+          npm pack --silent --ignore-scripts >/dev/null
+          test -f "$PACKAGE_TGZ"
+          rm -rf "$RN_WORK_DIR"
+          mkdir -p "$RN_WORK_DIR"
+
+          cd "$RN_WORK_DIR"
+          npx --yes @react-native-community/cli@latest init CookieManagerRN089 \
+            --version "$RN_VERSION" --skip-install
+          cd CookieManagerRN089
+          npm install
+          npm install --ignore-scripts "$GITHUB_WORKSPACE/$PACKAGE_TGZ"
+          cp "$GITHUB_WORKSPACE/example/ci/native-smoke-app.tsx" App.tsx
+
+          node -e '
+            const pkg = require("./node_modules/react-native/package.json");
+            const expected = process.env.RN_VERSION;
+            console.log(`React Native package: ${pkg.version}`);
+            if (pkg.version !== expected) {
+              throw new Error(`Expected React Native ${expected}, got ${pkg.version}`);
+            }
+          '
+
+          npx tsc --noEmit
+          npx react-native config > "$RN_WORK_DIR/react-native-config.json"
+          node -e '
+            const config = require(process.argv[1]);
+            const dependency = config.dependencies?.["@preeternal/react-native-cookie-manager"];
+            if (!dependency?.platforms?.android) {
+              throw new Error("React Native autolinking did not resolve the Android package");
+            }
+            console.log("React Native autolinking: OK");
+          ' "$RN_WORK_DIR/react-native-config.json"
+
+      - name: Run React Native RC native smoke test
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 37
+          arch: x86_64
+          profile: pixel_2
+          emulator-options: -no-window -no-audio -no-boot-anim
+          disable-animations: true
+          script: bash "$GITHUB_WORKSPACE/scripts/android-install-smoke.sh" react-native "$RN_WORK_DIR/CookieManagerRN089" "$RN_WORK_DIR/native-smoke"
+
+      - name: Upload React Native RC smoke diagnostics
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: react-native-089-rc-smoke-diagnostics
+          if-no-files-found: warn
+          path: |
+            ${{ env.RN_WORK_DIR }}/react-native-config.json
+            ${{ env.RN_WORK_DIR }}/native-smoke/
+
+      - name: Cleanup React Native RC workspace
+        if: always()
+        run: rm -rf "$RN_WORK_DIR"
 
   build-android:
     runs-on: ubuntu-latest
@@ -274,7 +402,7 @@ jobs:
 
       - name: Build example for Android
         env:
-          JAVA_OPTS: "-XX:MaxHeapSize=6g"
+          JAVA_OPTS: '-XX:MaxHeapSize=6g'
         run: |
           yarn turbo run build:android --cache-dir="${{ env.TURBO_CACHE_DIR }}"
 
