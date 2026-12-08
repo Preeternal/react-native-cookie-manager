@@ -452,6 +452,8 @@ If the app never creates a WebView, use the Foundation store instead by omitting
 
 On Android, mutation methods automatically flush before their Promises resolve. Calling `flush()` immediately after awaiting `set()`, `setFromResponse()`, `getFromResponse()`, `clearByName()`, `clearAll()`, `clearAllStores()`, or `removeSessionCookies()` is redundant. Use it only as an explicit persistence barrier after the shared Android store was changed outside this library.
 
+Android operations do not change the app-wide `CookieManager.setAcceptCookie()` policy. This flag controls whether WebView instances send and accept cookies; it does not prevent direct cookie-store access. `set()` and `setFromResponse()` can still store or expire cookies while the flag is `false`, and report the native write result after flushing.
+
 The library intentionally does not maintain a separate cookie backup or silently replay cookies on startup. That could resurrect expired or logged-out authentication state and would require the application to choose appropriate secure storage. Prefer server-defined persistent cookies; call `removeSessionCookies()` before the first request or WebView load when the application requires a clean session on launch.
 
 ## Examples

@@ -22,10 +22,11 @@
 - iOS WebKit writes and other cookie-store operations now keep a lazy default-store `WKWebView` alive and reject stalled callbacks with `storage_error` after a bounded timeout. Late callbacks cannot settle the same operation twice.
 - iOS `removeSessionCookies()` propagates WebKit read and deletion failures instead of reporting an empty store or successful cleanup.
 - Android `get()` and `getAsArray()` now preserve cookies with an empty value in both detailed and legacy reads.
+- Android cookie-store operations no longer enable cookies as a side effect. Direct writes and deletions remain available when the app has disabled WebView cookie acceptance, without changing that policy.
 
 ### Tests
 
-- Added regression coverage for iOS WebKit reliability, session cleanup, and Android empty-value cookie reads.
+- Added regression coverage for iOS WebKit reliability, session cleanup, Android empty-value cookie reads, and preservation of Android WebView cookie policy.
 
 ---
 

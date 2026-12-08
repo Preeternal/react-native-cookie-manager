@@ -81,6 +81,7 @@ android {
         applicationId "preeternal.reactnativecookiemanager.example"
         minSdk = rootProject.ext.minSdkVersion
         targetSdk = rootProject.ext.targetSdkVersion
+        testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         versionCode 1
         versionName "1.0"
     }
@@ -115,4 +116,7 @@ dependencies {
     } else {
         implementation jscFlavor
     }
+
+    androidTestImplementation "androidx.test:runner:1.6.2"
+    androidTestImplementation "androidx.test.ext:junit:1.2.1"
 }

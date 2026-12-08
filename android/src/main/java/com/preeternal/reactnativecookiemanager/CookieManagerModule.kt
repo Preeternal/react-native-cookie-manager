@@ -691,9 +691,9 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
   }
 
   private fun getCookieManager(): CookieManager {
-    val cookieManager = CookieManager.getInstance()
-    cookieManager.setAcceptCookie(true)
-    return cookieManager
+    // CookieManager's acceptance flag is application-wide state. Reading or
+    // clearing the shared store must not override a policy chosen by the app.
+    return CookieManager.getInstance()
   }
 
   private fun isEmpty(value: String?): Boolean {
