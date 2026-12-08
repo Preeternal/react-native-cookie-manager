@@ -203,14 +203,25 @@ jobs:
               --no-daemon --console=plain 2>&1 | tee "$EXPO_WORK_DIR/webkit-default.log"
           )
 
+      - name: Enable KVM for Expo SDK 58 smoke
+        if: matrix.name == 'sdk-58'
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Expo SDK 58 development-build smoke test
         if: matrix.name == 'sdk-58'
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 37
+          # Runtime API is independent of the app's compileSdk.
+          api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash "$GITHUB_WORKSPACE/scripts/android-install-smoke.sh" expo "$EXPO_WORK_DIR/app" "$EXPO_WORK_DIR/native-smoke"
 
@@ -322,13 +333,23 @@ jobs:
             console.log("React Native autolinking: OK");
           ' "$RN_WORK_DIR/react-native-config.json"
 
+      - name: Enable KVM for React Native RC smoke
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Run React Native RC native smoke test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 37
+          # Runtime API is independent of the app's compileSdk.
+          api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           script: bash "$GITHUB_WORKSPACE/scripts/android-install-smoke.sh" react-native "$RN_WORK_DIR/CookieManagerRN089" "$RN_WORK_DIR/native-smoke"
 
@@ -437,13 +458,23 @@ jobs:
             ${{ runner.os }}-gradle-profile-
             ${{ runner.os }}-gradle-
 
+      - name: Enable KVM for Android profile tests
+        run: |
+          set -euo pipefail
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          test -r /dev/kvm && test -w /dev/kvm
+
       - name: Run Android profile instrumentation tests
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
-          api-level: 37
+          # Runtime API is independent of the app's compileSdk.
+          api-level: 35
+          target: google_apis
           arch: x86_64
           profile: pixel_2
-          emulator-options: -no-window -no-audio -no-boot-anim
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           disable-animations: true
           working-directory: example/android
           script: ./gradlew connectedDebugAndroidTest --no-daemon --console=plain
