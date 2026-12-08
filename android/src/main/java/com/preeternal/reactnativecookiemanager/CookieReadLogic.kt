@@ -58,7 +58,7 @@ internal fun parseCookieReadResult(
       emptyList()
     } else {
       HttpCookie.parse(header).mapNotNull { cookie ->
-        if (cookie.name.isEmpty() || cookie.value.isEmpty()) {
+        if (cookie.name.isEmpty()) {
           null
         } else {
           ParsedCookie(

@@ -171,6 +171,31 @@ class CookieReadLogicTest {
   }
 
   @Test
+  fun preservesDetailedCookiesWithEmptyValues() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "empty=; domain=example.com; path=/",
+          "session=abc; domain=example.com; path=/"
+        )
+      )
+    )
+
+    assertEquals(listOf("empty", "session"), cookies.map { it.name })
+    assertEquals(listOf("", "abc"), cookies.map { it.value })
+  }
+
+  @Test
+  fun preservesLegacyCookiesWithEmptyValues() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Legacy("empty=; session=abc")
+    )
+
+    assertEquals(listOf("empty", "session"), cookies.map { it.name })
+    assertEquals(listOf("", "abc"), cookies.map { it.value })
+  }
+
+  @Test
   fun normalizesSupportedSameSiteAndIgnoresUnknownValues() {
     assertEquals("none", parseSameSiteAttribute("session=abc; SameSite=None; Secure"))
     assertEquals("strict", parseSameSiteAttribute("session=abc; samesite=STRICT"))
@@ -183,16 +208,16 @@ class CookieReadLogicTest {
       CookieReadResult.Detailed(
         listOf(
           "session=root; domain=example.com; path=/",
-          "session=account; domain=example.com; path=/account"
+          "session=; domain=example.com; path=/account"
         )
       )
     )
     val legacyCookies = parseCookieReadResult(
-      CookieReadResult.Legacy("session=root; session=account")
+      CookieReadResult.Legacy("session=root; session=")
     )
 
-    assertEquals(listOf("root", "account"), detailedCookies.map { it.value })
+    assertEquals(listOf("root", ""), detailedCookies.map { it.value })
     assertEquals(listOf("/", "/account"), detailedCookies.map { it.path })
-    assertEquals(listOf("root", "account"), legacyCookies.map { it.value })
+    assertEquals(listOf("root", ""), legacyCookies.map { it.value })
   }
 }

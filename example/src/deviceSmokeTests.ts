@@ -12,6 +12,7 @@ const SESSION_COOKIE = `${COOKIE_PREFIX}session`;
 const PERSISTENT_COOKIE = `${COOKIE_PREFIX}persistent`;
 const EXPIRED_COOKIE = `${COOKIE_PREFIX}expired`;
 const DUPLICATE_COOKIE = `${COOKIE_PREFIX}duplicate`;
+const EMPTY_COOKIE = `${COOKIE_PREFIX}empty`;
 const RAW_COOKIE = `${COOKIE_PREFIX}raw`;
 const LEGACY_VALIDATION_COOKIE = `${COOKIE_PREFIX}legacy_validation`;
 const NETWORK_COOKIE = `${COOKIE_PREFIX}network`;
@@ -258,6 +259,74 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
         'Missing /account variant'
       );
     });
+
+    if (Platform.OS === 'android') {
+      await run(`${store.label}: empty-value round trip`, async () => {
+        const options = { iosCookieStore: store.iosCookieStore };
+        const emptyCookie: Cookie = {
+          name: EMPTY_COOKIE,
+          value: '',
+          domain: TEST_DOMAIN,
+          path: '/',
+          secure: true,
+        };
+
+        assert(
+          await CookieManager.set(TEST_URL, emptyCookie, options),
+          'set() rejected the empty-value cookie'
+        );
+        const singleCookies = await CookieManager.get(TEST_URL, options);
+        assert(
+          singleCookies[EMPTY_COOKIE]?.value === '',
+          'get() did not preserve the empty value'
+        );
+        const singleArray = await CookieManager.getAsArray(TEST_URL, options);
+        const emptyVariants = singleArray.filter(
+          (cookie) => cookie.name === EMPTY_COOKIE
+        );
+        assert(
+          emptyVariants.length === 1 && emptyVariants[0]?.value === '',
+          'getAsArray() did not preserve the empty-value cookie'
+        );
+
+        assert(
+          await CookieManager.set(
+            TEST_URL,
+            { ...emptyCookie, value: 'account', path: '/account' },
+            options
+          ),
+          'set() rejected the same-name /account cookie'
+        );
+        const cookies = await CookieManager.getAsArray(TEST_URL, options);
+        const variants = cookies.filter(
+          (cookie) => cookie.name === EMPTY_COOKIE
+        );
+        assert(
+          variants.length === 2 &&
+            variants.some((cookie) => cookie.value === '') &&
+            variants.some((cookie) => cookie.value === 'account'),
+          'getAsArray() did not preserve both empty and nonempty variants'
+        );
+        if (variants.every((cookie) => cookie.path != null)) {
+          assert(
+            variants.some(
+              (cookie) => cookie.path === '/' && cookie.value === ''
+            ) &&
+              variants.some(
+                (cookie) =>
+                  cookie.path === '/account' && cookie.value === 'account'
+              ),
+            'Detailed read did not preserve the values for each path'
+          );
+        }
+        const collapsed = await CookieManager.get(TEST_URL, options);
+        assert(
+          collapsed[EMPTY_COOKIE]?.value ===
+            variants[variants.length - 1]?.value,
+          'get() did not keep the last same-name cookie from getAsArray()'
+        );
+      });
+    }
 
     await run(`${store.label}: structured metadata`, async () => {
       const cookies = await CookieManager.getAsArray(TEST_URL, {
