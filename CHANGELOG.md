@@ -2,6 +2,15 @@
 
 ---
 
+## v7.1.1 (Unreleased) — AGP 9 Kotlin compatibility
+
+### Android / AGP
+
+- Fixed a Kotlin plugin conflict when an AGP 9 app opts out of built-in Kotlin
+  globally and enables it for the library module with `com.android.built-in-kotlin`.
+
+---
+
 ## v7.1.0 — Expanded cookie-store management
 
 ### Upgrading from v7.0.x

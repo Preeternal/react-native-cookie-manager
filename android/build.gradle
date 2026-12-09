@@ -22,6 +22,11 @@ def shouldApplyKotlinPlugin() {
     return true
   }
 
+  // AGP 9 can enable built-in Kotlin for this module after a global opt-out.
+  if (pluginManager.hasPlugin("com.android.built-in-kotlin")) {
+    return false
+  }
+
   def builtInKotlin = providers.gradleProperty("android.builtInKotlin").orNull
   return builtInKotlin != null && !builtInKotlin.toBoolean()
 }
