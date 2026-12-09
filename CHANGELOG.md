@@ -2,7 +2,7 @@
 
 ---
 
-## v7.1.1 (Unreleased) — iOS cookie cleanup and AGP 9 Kotlin compatibility
+## v7.1.1 — iOS cookie cleanup and AGP 9 Kotlin compatibility
 
 ### Added
 
