@@ -140,7 +140,7 @@ class CookieManagerPolicyTest {
 
   private fun readCookies(): ReadableMap {
     val promise = RecordingPromise()
-    onMain { module.getCookies(TEST_URL, false, false, null, promise) }
+    onMain { module.getCookies(TEST_URL, false, false, null, JavaOnlyMap(), promise) }
     return promise.await() as ReadableMap
   }
 

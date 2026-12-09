@@ -121,7 +121,7 @@ class CookieManagerProfileTest {
 
   private fun getCookies(profile: String?): ReadableMap {
     val promise = RecordingPromise()
-    onMain { module.getCookies(TEST_URL, false, false, profile, promise) }
+    onMain { module.getCookies(TEST_URL, false, false, profile, JavaOnlyMap(), promise) }
     return promise.await() as ReadableMap
   }
 
