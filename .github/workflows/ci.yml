@@ -273,11 +273,12 @@ jobs:
         if: always()
         run: rm -rf "$EXPO_WORK_DIR"
 
-  react-native-089-rc-smoke:
+  react-native-089-smoke:
     runs-on: ubuntu-latest
     env:
-      RN_WORK_DIR: ${{ github.workspace }}/.tmp/react-native-089-rc-smoke
-      RN_VERSION: 0.89.0-rc.5
+      RN_WORK_DIR: ${{ github.workspace }}/.tmp/react-native-089-smoke
+      RN_VERSION: 0.89.0
+      RN_CLI_VERSION: 21.1.2
 
     steps:
       - name: Checkout
@@ -292,7 +293,7 @@ jobs:
           distribution: 'zulu'
           java-version: '17'
 
-      - name: Install package in a clean React Native RC app
+      - name: Install package in a clean React Native 0.89 app
         run: |
           set -euo pipefail
 
@@ -304,7 +305,7 @@ jobs:
           mkdir -p "$RN_WORK_DIR"
 
           cd "$RN_WORK_DIR"
-          npx --yes @react-native-community/cli@latest init CookieManagerRN089 \
+          npx --yes "@react-native-community/cli@$RN_CLI_VERSION" init CookieManagerRN089 \
             --version "$RN_VERSION" --skip-install
           cd CookieManagerRN089
           npm install
@@ -331,10 +332,10 @@ jobs:
             console.log("React Native autolinking: OK");
           ' "$RN_WORK_DIR/react-native-config.json"
 
-      - name: Enable KVM for React Native RC smoke
+      - name: Enable KVM for React Native 0.89 smoke
         uses: ./.github/actions/setup-android-kvm
 
-      - name: Run React Native RC native smoke test
+      - name: Run React Native 0.89 native smoke test
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           # Runtime API is independent of the app's compileSdk.
@@ -346,17 +347,17 @@ jobs:
           disable-animations: true
           script: bash "$GITHUB_WORKSPACE/scripts/android-install-smoke.sh" react-native "$RN_WORK_DIR/CookieManagerRN089" "$RN_WORK_DIR/native-smoke"
 
-      - name: Upload React Native RC smoke diagnostics
+      - name: Upload React Native 0.89 smoke diagnostics
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: react-native-089-rc-smoke-diagnostics
+          name: react-native-089-smoke-diagnostics
           if-no-files-found: warn
           path: |
             ${{ env.RN_WORK_DIR }}/react-native-config.json
             ${{ env.RN_WORK_DIR }}/native-smoke/
 
-      - name: Cleanup React Native RC workspace
+      - name: Cleanup React Native 0.89 workspace
         if: always()
         run: rm -rf "$RN_WORK_DIR"
 
