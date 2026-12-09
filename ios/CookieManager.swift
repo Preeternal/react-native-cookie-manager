@@ -81,6 +81,86 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
+  @objc(setMany:cookies:useWebKit:validate:profile:resolve:reject:)
+  public func setMany(
+    url: NSString,
+    cookies props: NSArray,
+    useWebKit: Bool,
+    validate: Bool,
+    profile: String?,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    if props.count == 0 {
+      resolve(true)
+      return
+    }
+
+    guard
+      let parsedUrl = URL(string: url as String),
+      parsedUrl.host?.isEmpty == false
+    else {
+      reject(CookieManagerErrorCode.invalidURL.rawValue, Self.invalidURLMissingHTTP, nil)
+      return
+    }
+
+    var preparedCookies: [CookieBatchWriteItem<HTTPCookie>] = []
+    preparedCookies.reserveCapacity(props.count)
+    for index in 0..<props.count {
+      let cookieProps = props[index] as? NSDictionary
+      let name = cookieProps?["name"] as? String
+      guard let cookieProps else {
+        let error = batchCookieInputError(
+          index: index,
+          name: name,
+          error: CookieManagerInputError(
+            code: .invalidCookie,
+            message: "Cookie must be an object"
+          )
+        )
+        reject(error.code.rawValue, error.localizedDescription, error)
+        return
+      }
+
+      do {
+        let cookie = try makeHTTPCookie(url: parsedUrl, props: cookieProps, validate: validate)
+        preparedCookies.append(
+          CookieBatchWriteItem(index: index, name: cookie.name, value: cookie)
+        )
+      } catch {
+        let batchError = batchCookieInputError(index: index, name: name, error: error)
+        reject(batchError.code.rawValue, batchError.localizedDescription, batchError)
+        return
+      }
+    }
+
+    let store: CookieStoreKind = useWebKit ? .webKit : .foundation
+    if useWebKit {
+      guard #available(iOS 11.0, *) else {
+        reject(CookieManagerErrorCode.notSupported.rawValue, Self.notAvailableErrorMessage, nil)
+        return
+      }
+    }
+
+    CookieBatchWriteLogic.execute(
+      items: preparedCookies,
+      setter: { cookie, completion in
+        CookieStoreAccess.set(cookie, in: store, completion: completion)
+      },
+      flush: { completion in
+        completion(.success(()))
+      },
+      completion: { result in
+        switch result {
+        case .success:
+          resolve(true)
+        case let .failure(error):
+          self.rejectStorageError(error, reject: reject)
+        }
+      }
+    )
+  }
+
   @objc(setFromResponse:cookie:profile:resolve:reject:)
   public func setFromResponse(
     url: NSString,
@@ -741,6 +821,25 @@ public class CookieManagerImpl: NSObject {
     )
   }
 
+  private func batchCookieInputError(
+    index: Int,
+    name: String?,
+    error: Error
+  ) -> CookieManagerInputError {
+    let code = (error as? CookieManagerInputError)?.code ?? .invalidCookie
+    return CookieManagerInputError(
+      code: code,
+      message: batchFailureMessage(index: index, name: name, detail: error.localizedDescription),
+      underlyingError: error
+    )
+  }
+
+  private func batchFailureMessage(index: Int, name: String?, detail: String?) -> String {
+    let namePart = name.map { " name '\($0)'" } ?? ""
+    let detailPart = detail.map { $0.isEmpty ? "" : ": \($0)" } ?? ""
+    return "setMany failed at cookie index \(index)\(namePart); earlier cookies may already be stored\(detailPart)"
+  }
+
   private func createCookieList(_ cookies: [HTTPCookie]) -> [String: Any] {
     CookieCollectionLogic.asDictionary(
       cookies,
@@ -784,6 +883,7 @@ public class CookieManagerImpl: NSObject {
     let httpOnly = props["httpOnly"] as? Bool ?? false
 
     do {
+      try CookieValidationLogic.validateStructuredFieldTypes(props)
       try CookieValidationLogic.validateStructuredStrings(
         name: name,
         value: value,

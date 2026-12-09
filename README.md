@@ -139,6 +139,13 @@ await CookieManager.set(
   { iosCookieStore: 'webKit' }
 );
 
+// Validate the complete batch before the first write; cookies are stored in
+// this order and the Promise resolves after the native writes are complete.
+await CookieManager.setMany('https://example.com', [
+  { name: 'session', value: 'abc123', path: '/' },
+  { name: 'theme', value: 'dark', path: '/' },
+]);
+
 const cookies = await CookieManager.get('https://example.com');
 
 // Preserve cookies that share a name but differ by domain or path
@@ -316,7 +323,9 @@ Cookie change subscriptions are iOS-only. Calling `addCookieChangeListener()` on
 
 ### Structured validation and v6 migration
 
-`set()` validates the complete structured cookie before touching a native store. Validation is enabled by default on both platforms. It rejects malformed names, paths, and expiry dates, together with control characters or field delimiters that could change the cookie's structure. Printable values do not require percent-encoding or base64url merely because they contain spaces, Unicode, quotes, commas, backslashes, or `=`.
+`set()` and `setMany()` validate structured cookies before touching a native store. For `setMany()`, the complete array is validated and prepared before the first write, and cookies are written in input order. Validation is enabled by default on both platforms. It rejects malformed names, paths, and expiry dates, together with control characters or field delimiters that could change the cookie's structure. Printable values do not require percent-encoding or base64url merely because they contain spaces, Unicode, quotes, commas, backslashes, or `=`.
+
+An empty `setMany()` array resolves successfully without writing. If a native write fails after an earlier item was accepted, the Promise rejects with `storage_error`; its diagnostic message includes the failing index and cookie name when available, and earlier cookies may already be stored. The error message is diagnostic text, so application branching should use the stable error code rather than parse the message.
 
 During migration from v6, `{ validate: false }` temporarily restores native-store handling for compatibility-sensitive input. For example, v6 treated an unparseable `expires` value as a session cookie:
 
@@ -379,6 +388,7 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | ---------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`addCookieChangeListener(listener)`**: `EventSubscription`           | iOS          | Subscribes to invalidations from Foundation and the WebKit store. Native observers are shared across JS subscribers and stop after the last subscription is removed. Android throws `not_supported`. |
 | **`set(url, cookie, options?)`**: `Promise<boolean>`                   | iOS, Android | Validates and stores a cookie. On Android, `{ profile: name }` targets the same named profile as `<WebView profile={name} />`.                                                                       |
+| **`setMany(url, cookies, options?)`**: `Promise<boolean>`               | iOS, Android | Validates the complete array before writing, stores cookies in input order, and resolves after all native writes complete. A later failure may leave earlier cookies stored and reports its index/name diagnostically. |
 | **`get(url, options?)`**: `Promise<Cookies>`                           | iOS, Android | Reads matching cookies, applies the optional `filter`, then collapses duplicate names.                                                                                                               |
 | **`getAsArray(url, options?)`**: `Promise<ReadonlyArray<Cookie>>`      | iOS, Android | Reads matching cookies without collapsing same-name variants, then applies the optional `filter`.                                                                                                    |
 | **`getCookieHeader(url, options?)`**: `Promise<string>`                | iOS, Android | Applies the optional `filter` before returning matching cookies as a `Cookie` request-header value.                                                                                                  |
@@ -395,7 +405,7 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | **`deleteProfile(profile)`**: `Promise<boolean>`                       | Android      | Deletes one named profile and its profile-scoped data. The profile's WebViews must be unmounted first.                                                                                               |
 | **`deleteAllProfiles()`**: `Promise<DeleteAllProfilesResult>`          | Android      | Attempts every named profile and reports `deleted` and per-profile `failed` results. The default profile is preserved.                                                                               |
 
-`set()`, `get()`, `getAsArray()`, `getCookieHeader()`, `clearAll()`, `clearByName()`, and `clearCookies()` accept `{ iosCookieStore, profile }`. On iOS, omitting `iosCookieStore` selects Foundation and `profile` is ignored. On Android, `iosCookieStore` is ignored and `profile` selects the named WebView store; omission selects default. `setFromResponse()`, `getFromResponse()`, and `flush()` accept `{ profile }`; their existing iOS behavior is unchanged. `getAll()` and `getAllAsArray()` remain iOS-only. `clearAllStores()` always targets all accessible stores and accepts no selector.
+`set()`, `setMany()`, `get()`, `getAsArray()`, `getCookieHeader()`, `clearAll()`, `clearByName()`, and `clearCookies()` accept `{ iosCookieStore, profile }`. On iOS, omitting `iosCookieStore` selects Foundation and `profile` is ignored. On Android, `iosCookieStore` is ignored and `profile` selects the named WebView store; omission selects default. `setFromResponse()`, `getFromResponse()`, and `flush()` accept `{ profile }`; their existing iOS behavior is unchanged. `getAll()` and `getAllAsArray()` remain iOS-only. `clearAllStores()` always targets all accessible stores and accepts no selector.
 
 `clearCookies(url, filter, options?)` accepts any non-empty combination of `name`, `domain`, `path`, and `secure`. A field that is not provided does not restrict the search: `{ domain: 'example.com' }` means any cookie name and any path for that domain. An empty filter is rejected. iOS can enumerate the selected store across domains and remove the complete matching batch. Android WebView only exposes cookies applicable to the supplied `url`; cookies from neighboring or unrelated domains cannot be found and remain untouched. Android also requires `GET_COOKIE_INFO` to inspect filter metadata and rejects with `not_supported` when the installed provider does not support it.
 
@@ -464,7 +474,7 @@ type Cookie = {
   secure?: boolean;
   httpOnly?: boolean;
   sameSite?: 'lax' | 'strict' | 'none';
-  maxAge?: number; // set() only: relative lifetime in whole seconds
+  maxAge?: number; // set() / setMany(): relative lifetime in whole seconds
 };
 
 type IOSCookieStore = 'foundation' | 'webKit';

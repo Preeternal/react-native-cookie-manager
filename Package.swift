@@ -6,6 +6,7 @@ import PackageDescription
 let isSwiftTestPackage = ProcessInfo.processInfo.environment["COOKIE_MANAGER_SWIFT_TESTS"] == "1"
 
 let helperSources = [
+  "CookieBatchWriteLogic.swift",
   "CookieChangeObserver.swift",
   "CookieManagerError.swift",
   "CookieValidationLogic.swift",
@@ -39,6 +40,14 @@ if isSwiftTestPackage {
           $0 != "CookieManagerError.swift"
         },
         sources: ["CookieManagerError.swift"]
+      ),
+      .target(
+        name: "CookieBatchWriteLogic",
+        path: "ios",
+        exclude: ["CookieManager.swift", "ReactNative"] + helperSources.filter {
+          $0 != "CookieBatchWriteLogic.swift"
+        },
+        sources: ["CookieBatchWriteLogic.swift"]
       ),
       .target(
         name: "CookieValidationLogic",
@@ -135,6 +144,11 @@ if isSwiftTestPackage {
         name: "CookieManagerErrorTests",
         dependencies: ["CookieManagerError"],
         path: "swift-tests/CookieManagerErrorTests"
+      ),
+      .testTarget(
+        name: "CookieBatchWriteLogicTests",
+        dependencies: ["CookieBatchWriteLogic"],
+        path: "swift-tests/CookieBatchWriteLogicTests"
       ),
       .testTarget(
         name: "CookieValidationLogicTests",

@@ -12,6 +12,7 @@ import androidx.webkit.WebViewFeature
 import com.facebook.react.bridge.ReactApplicationContext
 import com.facebook.react.bridge.Arguments
 import com.facebook.react.bridge.Promise
+import com.facebook.react.bridge.ReadableArray
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableArray
 import com.facebook.react.bridge.WritableMap
@@ -69,6 +70,49 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
 
     addCookies(url, cookieString, cookieManager, promise)
+  }
+
+  override fun setMany(
+    url: String,
+    cookies: ReadableArray,
+    useWebKit: Boolean,
+    validate: Boolean,
+    profile: String?,
+    promise: Promise
+  ) {
+    if (cookies.size() == 0) {
+      promise.resolve(true)
+      return
+    }
+
+    val preparedCookies = try {
+      (0 until cookies.size()).map { index ->
+        val cookie = cookies.getMap(index)
+          ?: throw IllegalArgumentException("Cookie at index $index must be an object")
+        val prepared = try {
+          makeCookieSetData(url, cookie, validate)
+        } catch (e: Exception) {
+          throw batchCookieError(index, cookieName(cookie), e, CookieManagerErrorCode.INVALID_COOKIE)
+        }
+        try {
+          CookieBatchWriteItem(index, prepared.name, serializeCookieForSet(prepared))
+        } catch (e: Exception) {
+          throw batchCookieError(index, prepared.name, e, CookieManagerErrorCode.INVALID_COOKIE)
+        }
+      }
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.INVALID_COOKIE), e)
+      return
+    }
+
+    val cookieManager = try {
+      getCookieManager(profile)
+    } catch (e: Exception) {
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
+      return
+    }
+
+    addCookiesSequentially(url, preparedCookies, cookieManager, promise)
   }
 
   override fun setFromResponse(url: String, cookie: String, profile: String?, promise: Promise) {
@@ -492,6 +536,60 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     } catch (e: Exception) {
       promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
     }
+  }
+
+  private fun addCookiesSequentially(
+    url: String,
+    cookies: List<CookieBatchWriteItem>,
+    cookieManager: CookieManager,
+    promise: Promise
+  ) {
+    executeCookieBatch(
+      items = cookies,
+      setter = { header, callback ->
+        cookieManager.setCookie(url, header) { accepted ->
+          callback(accepted == true)
+        }
+      },
+      flush = { callback ->
+        PERSISTENCE_EXECUTOR.execute {
+          try {
+            cookieManager.flush()
+            callback(Result.success(Unit))
+          } catch (e: Exception) {
+            callback(Result.failure(e))
+          }
+        }
+      },
+      completion = { result ->
+        result.fold(
+          onSuccess = { promise.resolve(true) },
+          onFailure = { error ->
+            promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, error)
+          }
+        )
+      }
+    )
+  }
+
+  private fun cookieName(cookie: ReadableMap): String? =
+    if (cookie.hasKey("name") && !cookie.isNull("name")) cookie.getString("name") else null
+
+  private fun batchCookieError(
+    index: Int,
+    name: String?,
+    error: Throwable,
+    fallback: CookieManagerErrorCode
+  ): CookieManagerException {
+    val code = (error as? CookieManagerException)?.code ?: fallback
+    val namePart = name?.let { " name '$it'" } ?: ""
+    val detail = error.message?.takeIf { it.isNotEmpty() }?.let { ": $it" } ?: ""
+    return CookieManagerException(
+      code,
+      "setMany failed at cookie index $index$namePart; " +
+        "earlier cookies may already be stored$detail",
+      error
+    )
   }
 
   private fun clearCookieManagers(

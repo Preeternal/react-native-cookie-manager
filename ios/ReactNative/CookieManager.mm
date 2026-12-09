@@ -16,6 +16,13 @@
          profile:(NSString *)profile
         resolve:(RCTPromiseResolveBlock)resolve
          reject:(RCTPromiseRejectBlock)reject;
+- (void)setMany:(NSString *)url
+        cookies:(NSArray *)cookies
+      useWebKit:(BOOL)useWebKit
+        validate:(BOOL)validate
+         profile:(NSString *)profile
+        resolve:(RCTPromiseResolveBlock)resolve
+         reject:(RCTPromiseRejectBlock)reject;
 - (void)setFromResponse:(NSString *)url
                  cookie:(NSString *)cookie
                 profile:(NSString *)profile
@@ -372,6 +379,23 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
                     profile:profile
                          resolve:resolve
                           reject:reject];
+}
+
+- (void)setMany:(NSString *)url
+        cookies:(NSArray *)cookies
+      useWebKit:(BOOL)useWebKit
+        validate:(BOOL)validate
+         profile:(NSString *)profile
+        resolve:(RCTPromiseResolveBlock)resolve
+         reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl setMany:url
+         cookies:cookies
+       useWebKit:useWebKit
+         validate:validate
+          profile:profile
+         resolve:resolve
+          reject:reject];
 }
 
 - (void)setFromResponse:(NSString *)url

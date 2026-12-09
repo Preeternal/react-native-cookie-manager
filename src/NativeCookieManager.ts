@@ -60,6 +60,13 @@ export interface Spec extends TurboModule {
     validate: boolean,
     profile?: string
   ): Promise<boolean>;
+  setMany(
+    url: string,
+    cookies: ReadonlyArray<Cookie>,
+    useWebKit: boolean,
+    validate: boolean,
+    profile?: string
+  ): Promise<boolean>;
   setFromResponse(
     url: string,
     cookie: string,

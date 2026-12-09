@@ -7,6 +7,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.facebook.react.bridge.BridgeReactContext
 import com.facebook.react.bridge.JavaOnlyMap
+import com.facebook.react.bridge.JavaOnlyArray
 import com.facebook.react.bridge.Promise
 import com.facebook.react.bridge.ReadableMap
 import com.facebook.react.bridge.WritableMap
@@ -42,6 +43,35 @@ class CookieManagerPolicyTest {
     setAcceptCookie(true)
     clearNativeStore()
     setAcceptCookie(originalAcceptCookie)
+  }
+
+  @Test
+  fun batchPrevalidationRejectsInvalidMiddleItemWithoutWriting() {
+    val seed = RecordingPromise()
+    onMain { module.setCookie(TEST_URL, cookie("batch", "original"), false, true, null, seed) }
+    assertEquals(true, seed.await())
+    for (validate in listOf(true, false)) {
+      val invalidCookies = listOf(
+        cookie("invalid", "bad; Secure"),
+        cookie("invalid", "value").apply { putDouble("path", 42.0) },
+        cookie("invalid", "value").apply { putString("secure", "true") }
+      )
+      for (invalid in invalidCookies) {
+        val rejected = RecordingPromise()
+        onMain {
+          module.setMany(
+            TEST_URL,
+            JavaOnlyArray.from(listOf(cookie("batch", "changed"), invalid, cookie("after", "value"))),
+            false, validate, null, rejected
+          )
+        }
+        assertTrue(rejected.awaitFailure().message?.contains("index 1") == true)
+        val stored = readCookies()
+        assertEquals("original", stored.getMap("batch")?.getString("value"))
+        assertFalse(stored.hasKey("invalid"))
+        assertFalse(stored.hasKey("after"))
+      }
+    }
   }
 
   @Test
@@ -229,6 +259,11 @@ class CookieManagerPolicyTest {
       )
       error?.let { throw AssertionError("Native cookie operation failed", it) }
       return value
+    }
+
+    fun awaitFailure(): Throwable {
+      assertTrue("Timed out awaiting native rejection", latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+      return requireNotNull(error) { "Expected native batch rejection" }
     }
   }
 

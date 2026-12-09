@@ -18,6 +18,7 @@ jest.mock('../NativeCookieManager', () => ({
     stopCookieChangeObserving: jest.fn(),
     removeSessionCookies: jest.fn(async () => true),
     setCookie: jest.fn(async () => true),
+    setMany: jest.fn(async () => true),
     setFromResponse: jest.fn(async () => true),
     getCookies: jest.fn(async () => ({})),
     getAsArray: jest.fn(async () => []),
@@ -42,6 +43,7 @@ const mockRemoveSessionCookies = jest.mocked(
   mockNativeModule.removeSessionCookies
 );
 const mockSetCookie = jest.mocked(mockNativeModule.setCookie);
+const mockSetMany = jest.mocked(mockNativeModule.setMany);
 const mockSetFromResponse = jest.mocked(mockNativeModule.setFromResponse);
 const mockGetCookies = jest.mocked(mockNativeModule.getCookies);
 const mockGetAsArray = jest.mocked(mockNativeModule.getAsArray);
@@ -288,6 +290,105 @@ describe('set', () => {
       } as never)
     ).rejects.toMatchObject({ code: 'invalid_cookie' });
     expect(mockSetCookie).not.toHaveBeenCalled();
+  });
+});
+
+describe('setMany', () => {
+  const cookies = [
+    { name: 'session', value: 'value' },
+    { name: 'theme', value: 'dark' },
+  ];
+
+  beforeEach(() => {
+    mockSetMany.mockClear();
+  });
+
+  it.each([
+    ['name', 42],
+    ['value', true],
+    ['domain', 42],
+    ['path', 42],
+    ['version', 1],
+    ['expires', 42],
+    ['sameSite', false],
+    ['secure', 'true'],
+    ['secure', 1],
+    ['httpOnly', 'true'],
+    ['httpOnly', 0],
+    ['maxAge', '3600'],
+    ['maxAge', true],
+  ])(
+    'rejects invalid %s types before writing the batch',
+    async (field, value) => {
+      for (const validate of [true, false]) {
+        await expect(
+          CookieManager.setMany(
+            'https://example.com',
+            [
+              cookies[0]!,
+              { ...cookies[1]!, [field as string]: value },
+              cookies[0]!,
+            ] as never,
+            { validate }
+          )
+        ).rejects.toMatchObject({
+          code: 'invalid_cookie',
+          message: expect.stringContaining('index 1'),
+        });
+      }
+      expect(mockSetMany).not.toHaveBeenCalled();
+    }
+  );
+
+  it('uses Foundation and validation by default', async () => {
+    await expect(
+      CookieManager.setMany('https://example.com', cookies)
+    ).resolves.toBe(true);
+
+    expect(mockSetMany).toHaveBeenCalledWith(
+      'https://example.com',
+      cookies,
+      false,
+      true,
+      undefined
+    );
+  });
+
+  it('prevalidates every cookie before reaching native code', async () => {
+    const invalidCookies = [
+      cookies[0]!,
+      { name: 'theme', value: 'dark', partitioned: true },
+    ];
+
+    await expect(
+      CookieManager.setMany('https://example.com', invalidCookies)
+    ).rejects.toMatchObject({ code: 'invalid_cookie' });
+    expect(mockSetMany).not.toHaveBeenCalled();
+  });
+
+  it('treats an empty array as a valid batch', async () => {
+    await expect(
+      CookieManager.setMany('https://example.com', [])
+    ).resolves.toBe(true);
+    expect(mockSetMany).toHaveBeenCalledWith(
+      'https://example.com',
+      [],
+      false,
+      true,
+      undefined
+    );
+  });
+
+  it('keeps the deprecated boolean store selector', async () => {
+    await CookieManager.setMany('https://example.com', cookies, true);
+
+    expect(mockSetMany).toHaveBeenCalledWith(
+      'https://example.com',
+      cookies,
+      true,
+      true,
+      undefined
+    );
   });
 });
 

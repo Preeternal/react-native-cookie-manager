@@ -1,6 +1,8 @@
 import CookieManager, {
   isCookieManagerError,
 } from '@preeternal/react-native-cookie-manager';
+import { TurboModuleRegistry } from 'react-native';
+import type { Spec } from '../../src/NativeCookieManager';
 
 type SmokeHost = {
   getConstants(): { mode: string; url: string; value: string };
@@ -24,6 +26,75 @@ const assert: (condition: unknown, message: string) => asserts condition = (
 export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
   const { mode, url, value } = host.getConstants();
   const cookie = { name, value, path: '/', maxAge: 3600 };
+  if (mode === 'batch-validation') {
+    // Bypass JS prevalidation to exercise the native NSArray boundary itself.
+    const native = TurboModuleRegistry.getEnforcing<Spec>('CookieManager');
+    const invalidFields: Array<[string, unknown]> = [
+      ['path', 42],
+      ['expires', 42],
+      ['domain', 42],
+      ['version', 1],
+      ['secure', 'true'],
+      ['secure', 1],
+      ['httpOnly', 'true'],
+      ['httpOnly', 0],
+      ['maxAge', true],
+      ['value', 'bad; Secure'],
+    ];
+    for (const iosCookieStore of ['foundation', 'webKit'] as const) {
+      const selection = { iosCookieStore };
+      const fixtureName = 'cm_batch_validation';
+      await CookieManager.set(
+        url,
+        { name: fixtureName, value: 'original' },
+        selection
+      );
+      for (const [field, invalidValue] of invalidFields) {
+        for (const validate of [true, false]) {
+          let rejected = false;
+          try {
+            await native.setMany(
+              url,
+              [
+                { name: fixtureName, value: 'changed' },
+                {
+                  name: 'cm_invalid_middle',
+                  value: 'value',
+                  [field]: invalidValue,
+                },
+                { name: 'cm_batch_after', value: 'after' },
+              ] as never,
+              iosCookieStore === 'webKit',
+              validate,
+              undefined
+            );
+          } catch (error) {
+            assert(
+              isCookieManagerError(error) && error.code === 'invalid_cookie',
+              `Wrong native validation error for ${field}`
+            );
+            assert(
+              error.message.includes('index 1'),
+              'Missing invalid item index'
+            );
+            rejected = true;
+          }
+          assert(rejected, `Native batch accepted invalid ${field}`);
+          const stored = await CookieManager.get(url, selection);
+          assert(
+            stored[fixtureName]?.value === 'original',
+            'Validation failure partially overwrote the store'
+          );
+          assert(
+            !stored.cm_batch_after,
+            'Validation failure wrote a later item'
+          );
+        }
+      }
+      await CookieManager.clearByName(url, fixtureName, selection);
+    }
+    return;
+  }
   if (mode === 'prepare') {
     // The first WebKit operation in this process: no App, refresh or observers.
     assert(await CookieManager.set(url, cookie, options), 'Cold set failed');

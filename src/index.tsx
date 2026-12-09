@@ -459,6 +459,51 @@ type SetCookie = {
   (url: string, cookie: Cookie, useWebKit?: boolean): Promise<boolean>;
 };
 
+type SetManyCookie = {
+  /**
+   * Validates and stores a batch of structured cookies in input order.
+   * Validation completes before the first native write. If a write fails
+   * after another item was accepted, the native store may be partially
+   * updated and the rejected error identifies the failing item when known.
+   * @param url URL whose host provides the cookie context.
+   * @param cookies Cookie name, value, scope, and attributes for each item.
+   * @param options Store/profile selection and optional migration validation mode.
+   */
+  (
+    url: string,
+    cookies: ReadonlyArray<Cookie>,
+    options?: SetCookieOptions
+  ): Promise<boolean>;
+  /**
+   * @deprecated Use the options overload, for example
+   * `setMany(url, cookies, { iosCookieStore: 'webKit' })`.
+   */
+  (
+    url: string,
+    cookies: ReadonlyArray<Cookie>,
+    useWebKit?: boolean
+  ): Promise<boolean>;
+};
+
+const validateStructuredCookieInput = (cookie: Cookie): void => {
+  if (typeof cookie !== 'object' || cookie === null || Array.isArray(cookie)) {
+    throw createCookieManagerError(
+      'invalid_cookie',
+      'cookie must be an object'
+    );
+  }
+
+  const unknownField = Object.keys(cookie).find(
+    (field) => !COOKIE_FIELDS.has(field)
+  );
+  if (unknownField !== undefined) {
+    throw createCookieManagerError(
+      'invalid_cookie',
+      `Unknown structured cookie field: ${unknownField}`
+    );
+  }
+};
+
 const set: SetCookie = (
   url: string,
   cookie: Cookie,
@@ -486,28 +531,99 @@ const set: SetCookie = (
   }
 
   if (validate) {
-    if (typeof cookie !== 'object' || cookie === null) {
-      return Promise.reject(
-        createCookieManagerError('invalid_cookie', 'cookie must be an object')
-      );
-    }
-
-    const unknownField = Object.keys(cookie).find(
-      (field) => !COOKIE_FIELDS.has(field)
-    );
-    if (unknownField !== undefined) {
-      return Promise.reject(
-        createCookieManagerError(
-          'invalid_cookie',
-          `Unknown structured cookie field: ${unknownField}`
-        )
-      );
+    try {
+      validateStructuredCookieInput(cookie);
+    } catch (error) {
+      return Promise.reject(error);
     }
   }
 
   return CookieManagerNative.setCookie(
     url,
     cookie,
+    useWebKit,
+    validate,
+    profile
+  );
+};
+
+const setMany: SetManyCookie = (
+  url,
+  cookies,
+  optionsOrUseWebKit
+): Promise<boolean> => {
+  const options =
+    typeof optionsOrUseWebKit === 'object' && optionsOrUseWebKit !== null
+      ? optionsOrUseWebKit
+      : undefined;
+  const validate = options?.validate ?? true;
+  let useWebKit: boolean;
+  let profile: string | undefined;
+
+  try {
+    useWebKit = normalizeIOSCookieStore(optionsOrUseWebKit);
+    profile = normalizeAndroidProfile(optionsOrUseWebKit);
+  } catch (error) {
+    return Promise.reject(error);
+  }
+
+  if (typeof validate !== 'boolean') {
+    return Promise.reject(
+      createCookieManagerError('invalid_cookie', 'validate must be a boolean')
+    );
+  }
+
+  if (!Array.isArray(cookies)) {
+    return Promise.reject(
+      createCookieManagerError('invalid_cookie', 'cookies must be an array')
+    );
+  }
+
+  for (const [index, cookie] of cookies.entries()) {
+    try {
+      if (
+        typeof cookie !== 'object' ||
+        cookie === null ||
+        Array.isArray(cookie)
+      ) {
+        throw new Error('cookie must be an object');
+      }
+      for (const field of ['name', 'value'] as const) {
+        if (typeof cookie[field] !== 'string') {
+          throw new Error(`Cookie ${field} must be a string`);
+        }
+      }
+      for (const field of COOKIE_FIELDS) {
+        if (field === 'name' || field === 'value') continue;
+        const value = (cookie as Record<string, unknown>)[field];
+        if (value === undefined || value === null) continue;
+        const expected =
+          field === 'secure' || field === 'httpOnly'
+            ? 'boolean'
+            : field === 'maxAge'
+              ? 'number'
+              : 'string';
+        if (typeof value !== expected) {
+          throw new Error(`Cookie ${field} must be a ${expected}`);
+        }
+      }
+      if (validate) validateStructuredCookieInput(cookie);
+    } catch (error) {
+      const name =
+        typeof cookie?.name === 'string' ? ` name '${cookie.name}'` : '';
+      const detail = error instanceof Error ? error.message : String(error);
+      return Promise.reject(
+        createCookieManagerError(
+          'invalid_cookie',
+          `setMany failed at cookie index ${index}${name}: ${detail}`
+        )
+      );
+    }
+  }
+
+  return CookieManagerNative.setMany(
+    url,
+    cookies,
     useWebKit,
     validate,
     profile
@@ -715,6 +831,17 @@ const CookieManager = {
    * @param options Store/profile selection and optional migration validation mode.
    */
   set,
+  /**
+   * Validates and stores multiple structured cookies in input order. The
+   * complete batch is validated before the first write; a later native
+   * failure may leave earlier cookies stored and includes its index/name when
+   * available.
+   * @param url URL whose host provides the cookie context.
+   * @param cookies Cookie name, value, scope, and attributes for each item.
+   * @param options Store/profile selection and optional migration validation mode.
+   * @returns Resolves to `true` after the batch has completed successfully.
+   */
+  setMany,
   /**
    * Removes every same-name cookie visible to the supplied URL.
    * This preserves the existing broad `clearByName()` contract; use

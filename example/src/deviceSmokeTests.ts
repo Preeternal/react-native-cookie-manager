@@ -15,6 +15,8 @@ const DUPLICATE_COOKIE = `${COOKIE_PREFIX}duplicate`;
 const EMPTY_COOKIE = `${COOKIE_PREFIX}empty`;
 const RAW_COOKIE = `${COOKIE_PREFIX}raw`;
 const LEGACY_VALIDATION_COOKIE = `${COOKIE_PREFIX}legacy_validation`;
+const BATCH_COOKIE = `${COOKIE_PREFIX}batch`;
+const BATCH_OTHER_COOKIE = `${COOKIE_PREFIX}batch_other`;
 const NETWORK_COOKIE = `${COOKIE_PREFIX}network`;
 const METRO_TEST_PATH = '/__cookie_manager_smoke__';
 const PERSISTENCE_URL = 'https://persistence.example.com/';
@@ -288,6 +290,57 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
   }
 
   for (const store of stores) {
+    await run(`${store.label}: setMany`, async () => {
+      const options = { iosCookieStore: store.iosCookieStore } as const;
+      const batch = [
+        { name: BATCH_COOKIE, value: 'first', path: '/' },
+        { name: BATCH_COOKIE, value: 'second', path: '/' },
+        { name: BATCH_OTHER_COOKIE, value: nonce, path: '/' },
+      ];
+
+      assert(
+        await CookieManager.setMany(TEST_URL, batch, options),
+        'setMany() returned false'
+      );
+      assert(
+        await CookieManager.setMany(TEST_URL, [], options),
+        'Empty setMany() did not resolve successfully'
+      );
+
+      const stored = await CookieManager.get(TEST_URL, options);
+      assert(
+        stored[BATCH_COOKIE]?.value === 'second' &&
+          stored[BATCH_OTHER_COOKIE]?.value === nonce,
+        'setMany() values were not visible immediately after await'
+      );
+      let rejected = false;
+      try {
+        await CookieManager.setMany(
+          TEST_URL,
+          [
+            { name: BATCH_COOKIE, value: 'must-not-be-stored', path: '/' },
+            { name: BATCH_OTHER_COOKIE, value: 'invalid; Secure', path: '/' },
+            { name: `${BATCH_COOKIE}_after`, value: 'after', path: '/' },
+          ],
+          options
+        );
+      } catch (error) {
+        assert(
+          isCookieManagerError(error) && error.code === 'invalid_cookie',
+          'Expected native batch prevalidation rejection'
+        );
+        rejected = true;
+      }
+      assert(rejected, 'Invalid middle cookie was accepted');
+      const unchanged = await CookieManager.get(TEST_URL, options);
+      assert(
+        unchanged[BATCH_COOKIE]?.value === 'second' &&
+          unchanged[BATCH_OTHER_COOKIE]?.value === nonce &&
+          !unchanged[`${BATCH_COOKIE}_after`],
+        'Invalid middle cookie caused a partial write'
+      );
+    });
+
     await run(`${store.label}: set cookies`, async () => {
       const cookieDefaults: Pick<Cookie, 'domain' | 'secure'> = {
         domain: TEST_DOMAIN,

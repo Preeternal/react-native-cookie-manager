@@ -83,6 +83,7 @@ try {
   for (const [mode, fault] of [
     ['prepare', ''],
     ['verify', ''],
+    ['batch-validation', ''],
     ['timeout-set', 'setCookie'],
     ['timeout-read', 'getAllCookies'],
     ['timeout-delete', 'deleteCookie'],
