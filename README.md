@@ -31,23 +31,25 @@ yarn add @preeternal/react-native-cookie-manager
 npm install @preeternal/react-native-cookie-manager
 ```
 
-### CocoaPods (default)
+### CocoaPods
 
-React Native still selects CocoaPods by default. This library keeps its
-podspec, so existing apps install it normally:
+For iOS apps that use CocoaPods, install the library's podspec as usual:
 
 ```sh
 cd ios && bundle exec pod install
 ```
 
-### Swift Package Manager (React Native 0.88+)
+### Swift Package Manager (React Native 0.87+)
 
-React Native 0.88's SwiftPM app integration is experimental and opt-in. This
-library ships a self-managed `Package.swift`; CocoaPods remains the default and
-supported production path.
+This library ships its own `Package.swift` and supports SwiftPM on iOS with
+React Native 0.87 and later. React Native's SwiftPM integration was an opt-in
+preview in 0.87 and 0.88. Starting with 0.89, new Community CLI apps on macOS
+use SwiftPM by default.
 
-The following commands are for an app that uses this library. For this
-repository's workspace commands, see the
+The commands below apply to React Native 0.88. For other versions, follow the
+[React Native 0.87 setup instructions](https://reactnative.dev/blog/2026/08/11/react-native-0.87#experimental-swift-package-manager-support-for-ios)
+or the [React Native 0.89 release notes](https://reactnative.dev/blog/2026/12/09/react-native-0.89).
+For this repository's workspace commands, see the
 [example's Swift Package Manager instructions](./example/README.md#swift-package-manager).
 
 To switch an existing CocoaPods app to SwiftPM, run this from the app's
@@ -89,10 +91,6 @@ The exact build/run command depends on the app.
 Every native dependency must have a compatible `Package.swift`. If a dependency
 does not provide one, generate it with `npx react-native spm scaffold` and keep
 the manifest in a package-manager patch.
-
-The SwiftPM commands and generated layout are experimental and may change in
-later releases. Do not use this integration in production yet. See the [React
-Native 0.88 release notes](https://reactnative.dev/blog/2026/10/19/react-native-0.88).
 
 ## Usage
 
@@ -201,6 +199,14 @@ await CookieManager.clearCookies('https://example.com', {
   domain: 'example.com',
   secure: true,
 });
+
+// iOS: apply one filter to Foundation and the default WebKit store.
+// Android performs one operation in the selected profile (or the default).
+await CookieManager.clearCookies(
+  'https://example.com',
+  { name: 'session' },
+  { iosCookieStore: 'both' }
+);
 
 // Clear Foundation on iOS; clear the default Android profile
 await CookieManager.clearAll();
@@ -397,7 +403,7 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | **`getAll(options?)`**: `Promise<Cookies>`                             | iOS          | Reads all cookies from the selected iOS store, then applies the optional `filter`.                                                                                                                   |
 | **`getAllAsArray(options?)`**: `Promise<ReadonlyArray<Cookie>>`        | iOS          | Reads the selected iOS store without collapsing names, then applies the optional `filter`.                                                                                                           |
 | **`clearByName(url, name, options?)`**: `Promise<boolean>`             | iOS, Android | Clears same-name cookies from the selected iOS store or Android profile.                                                                                                                             |
-| **`clearCookies(url, filter, options?)`**: `Promise<void>`             | iOS, Android | Clears cookies matching optional `name`, `domain`, `path`, and `secure` fields.                                                                                                                      |
+| **`clearCookies(url, filter, options?)`**: `Promise<void>`             | iOS, Android | Clears cookies matching optional `name`, `domain`, `path`, and `secure` fields. On iOS, `iosCookieStore: 'both'` targets Foundation and default WebKit.                                          |
 | **`flush(options?)`**: `Promise<void>`                                 | iOS, Android | Explicit Android persistence barrier for the selected profile or default store. Mutations already flush automatically; this method is a no-op on iOS.                                                |
 | **`removeSessionCookies(options?)`**: `Promise<boolean>`               | iOS, Android | Removes session cookies from the selected Android profile or default store; includes both iOS stores by default.                                                                                     |
 | **`setFromResponse(url, cookieHeader, options?)`**: `Promise<boolean>` | iOS, Android | Imports one raw `Set-Cookie` header value; `{ profile }` selects the Android profile.                                                                                                                |
@@ -405,15 +411,19 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | **`deleteProfile(profile)`**: `Promise<boolean>`                       | Android      | Deletes one named profile and its profile-scoped data. The profile's WebViews must be unmounted first.                                                                                               |
 | **`deleteAllProfiles()`**: `Promise<DeleteAllProfilesResult>`          | Android      | Attempts every named profile and reports `deleted` and per-profile `failed` results. The default profile is preserved.                                                                               |
 
-`set()`, `setMany()`, `get()`, `getAsArray()`, `getCookieHeader()`, `clearAll()`, `clearByName()`, and `clearCookies()` accept `{ iosCookieStore, profile }`. On iOS, omitting `iosCookieStore` selects Foundation and `profile` is ignored. On Android, `iosCookieStore` is ignored and `profile` selects the named WebView store; omission selects default. `setFromResponse()`, `getFromResponse()`, and `flush()` accept `{ profile }`; their existing iOS behavior is unchanged. `getAll()` and `getAllAsArray()` remain iOS-only. `clearAllStores()` always targets all accessible stores and accepts no selector.
+`set()`, `setMany()`, `get()`, `getAsArray()`, `getCookieHeader()`, `clearAll()`, and `clearByName()` accept `{ iosCookieStore, profile }`. `clearCookies()` accepts the same `profile` field and additionally allows `iosCookieStore: 'both'`. On iOS, omitting `iosCookieStore` selects Foundation and `profile` is ignored; for `clearCookies()`, `'both'` applies the filter to Foundation and the default WebKit store. On Android, `iosCookieStore` is ignored and `profile` selects the named WebView store; omission selects default, including when `'both'` is passed to `clearCookies()`. `setFromResponse()`, `getFromResponse()`, and `flush()` accept `{ profile }`; their existing iOS behavior is unchanged. `getAll()` and `getAllAsArray()` remain iOS-only. `clearAllStores()` always targets all accessible stores and accepts no selector.
 
 `clearAll()` resolves to `true` after successful completion on iOS. On Android, it resolves to `true` if it removed any cookies and `false` otherwise. `clearAllStores()` resolves to `true` on both platforms after successful completion, even if all targeted stores were empty. `clearByName()` and `removeSessionCookies()` resolve to `true` if they removed any cookies and `false` if none matched. `clearCookies()` resolves without a value, including when none matched.
 
-`clearCookies(url, filter, options?)` accepts any non-empty combination of `name`, `domain`, `path`, and `secure`. A field that is not provided does not restrict the search: `{ domain: 'example.com' }` means any cookie name and any path for that domain. An empty filter is rejected. iOS can enumerate the selected store across domains and remove the complete matching batch. Android WebView only exposes cookies applicable to the supplied `url`; cookies from neighboring or unrelated domains cannot be found and remain untouched. Android also requires `GET_COOKIE_INFO` to inspect filter metadata and rejects with `not_supported` when the installed provider does not support it.
+`clearCookies(url, filter, options?)` accepts any non-empty combination of `name`, `domain`, `path`, and `secure`. A field that is not provided does not restrict the search: `{ domain: 'example.com' }` means any cookie name and any path for that domain. An empty filter is rejected.
+
+On iOS, `clearCookies()` searches across domains in each selected store. With `{ iosCookieStore: 'both' }`, it applies the same filter to Foundation and the default WebKit store and waits for both operations. If either operation fails, the Promise rejects with a native error. Cookies already removed from either store stay removed.
+
+Android WebView only exposes cookies applicable to the supplied `url`. Cookies from neighboring or unrelated domains remain untouched. Android requires `GET_COOKIE_INFO` to inspect filter metadata and rejects with `not_supported` when the installed provider lacks this feature.
 
 The same `CookieFilter` is available as `options.filter` on `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, and `getAllAsArray()`. Filtering happens after the method's normal URL/store selection, before duplicate-name collapsing or header construction. `name` and `path` compare exactly; `secure` compares the stored Secure attribute, including `false`; `domain` comparison ignores case and one leading dot. A filter never expands the method's URL or store scope: a URL matching both `/` and `/account` cookies still returns only `/account` with `{ filter: { path: '/account' } }`. On Android, a name-only filter works with legacy providers; filters using `domain`, `path`, or `secure` reject with `not_supported` unless the installed provider exposes `GET_COOKIE_INFO`. `getAll()` and `getAllAsArray()` remain unsupported on Android.
 
-The legacy positional `useWebKit` overloads remain available throughout v7 but are deprecated; replace `true` with `{ iosCookieStore: 'webKit' }` and `false` with `{ iosCookieStore: 'foundation' }` or omitted options. On iOS each call selects one store and never combines them.
+The deprecated positional `useWebKit` argument remains available throughout v7. On iOS, it selects one store. Replace `true` with `{ iosCookieStore: 'webKit' }` and `false` with `{ iosCookieStore: 'foundation' }` or omitted options.
 
 `removeSessionCookies()` clears both iOS stores by default. Pass `{ iosCookieStore: 'both' }` to state that scope explicitly, or select `'foundation'` / `'webKit'` to limit cleanup to one store. On Android, pass `{ profile }` to target a named profile.
 
@@ -488,6 +498,13 @@ type IOSCookieStoreOptions = {
   profile?: string;
 };
 
+type ClearCookiesOptions = {
+  /** `foundation` by default, `webKit`, or both iOS stores; Android ignores it. */
+  iosCookieStore?: IOSCookieStore | 'both';
+  /** Android-only; use the same name as `<WebView profile={name} />`. */
+  profile?: string;
+};
+
 type CookieFilter = {
   name?: string;
   domain?: string;
@@ -542,12 +559,12 @@ On Android, metadata is populated when the device's Android System WebView provi
 
 - iOS has two stores: `NSHTTPCookieStorage` (used by URLSession) and `WKHTTPCookieStore` (used by WKWebView / `react-native-webview`).
 - Pass `{ iosCookieStore: 'webKit' }` to `set()` to use the default WKWebView cookie store. For network-only flows, omit options or select `'foundation'` to use `NSHTTPCookieStorage`.
-- To apply a single-store method to both stores, call it once with `{ iosCookieStore: 'foundation' }` (or omitted options) and once with `{ iosCookieStore: 'webKit' }`. Results are returned separately and are not merged.
-- When `sharedCookiesEnabled` copies a cookie between Foundation and the default WebKit store, deleting it from one store can leave a copy in the other. To clear both copies by filter, call `clearCookies()` once with `{ iosCookieStore: 'foundation' }` and once with `{ iosCookieStore: 'webKit' }`.
+- To apply a single-store method other than `clearCookies()` to both stores, call it once with `{ iosCookieStore: 'foundation' }` (or omitted options) and once with `{ iosCookieStore: 'webKit' }`. Results are returned separately and are not merged.
+- When `sharedCookiesEnabled` copies a cookie between Foundation and the default WebKit store, deleting it from one store can leave a copy in the other. To clear both copies by filter, call `clearCookies()` once with `{ iosCookieStore: 'both' }`; the Promise waits for Foundation and WebKit and rejects if either operation fails.
 - `getCookieHeader(url, { iosCookieStore: 'webKit' })` filters cookies from the WebKit store by domain, path, `Secure`, and expiry. A URL alone cannot reproduce WebKit's `SameSite`, partition, or third-party request context, so do not treat it as the exact header of an embedded WebView request.
 - `get()` and `getAsArray()` keep their existing WebKit domain-based behavior by default. Pass `{ iosCookieStore: 'webKit', match: 'url' }` to read cookies applicable to the supplied URL, including domain, path, `Secure`, and expiry matching. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup. Older iOS versions or builds made with Xcode 26 use the compatible local filter, including when such a build runs on iOS 27. Foundation and Android already use URL-scoped reads, so the option does not change their behavior.
 - `match: 'url'` is a specialized option and is usually unnecessary. Omit it for ordinary store inspection; use it when you need to know which WebKit cookies are applicable to one exact URL before a request or WebView navigation.
-- Use `clearAllStores()` when logout must clear both iOS stores. The library cannot access a non-persistent or custom store owned by a specific WebView.
+- Use `clearAllStores()` when logout must remove all cookies from both iOS stores. The library cannot access a non-persistent or custom store owned by a specific WebView.
 
 ### Android incognito and authenticated requests
 

@@ -69,7 +69,7 @@ This repository keeps CocoaPods as the default. Keep a local SwiftPM conversion
 out of commits unless intentionally changing that default. Apps that adopt
 SwiftPM permanently should commit the migrated project, `.spm-injected.json`
 and `ReactNativeSPM/` as described in the
-[library installation guide](../README.md#swift-package-manager-react-native-088).
+[library installation guide](../README.md#swift-package-manager-react-native-087).
 Only the packages under `ios/build/` are disposable build artifacts.
 
 For CocoaPods on iOS or for Android, start Metro, then run the required platform

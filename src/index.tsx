@@ -60,6 +60,15 @@ export type RemoveSessionCookiesOptions = AndroidProfileOptions & {
   iosCookieStore?: IOSCookieStore | 'both';
 };
 
+/** Selects the iOS store(s) for `clearCookies()` or the Android WebView profile. */
+export type ClearCookiesOptions = Omit<
+  IOSCookieStoreOptions,
+  'iosCookieStore'
+> & {
+  /** Defaults to Foundation on iOS. `both` selects Foundation and the default persistent WebKit store. Android ignores this field. */
+  iosCookieStore?: IOSCookieStore | 'both';
+};
+
 export type SetCookieOptions = IOSCookieStoreOptions & {
   /**
    * @deprecated This temporary v7 compatibility option will be removed in the
@@ -167,6 +176,8 @@ const COOKIE_FIELDS: ReadonlySet<string> = new Set([
 
 type IOSCookieStoreSelection = IOSCookieStoreOptions | boolean | undefined;
 
+type ClearCookiesStoreSelection = ClearCookiesOptions | boolean | undefined;
+
 const normalizeAndroidProfile = (
   optionsOrUseWebKit: unknown
 ): string | undefined => {
@@ -236,6 +247,44 @@ const normalizeIOSCookieStore = (
       throw createCookieManagerError(
         'invalid_cookie',
         'iosCookieStore must be "foundation" or "webKit"'
+      );
+  }
+};
+
+const normalizeClearCookiesStore = (
+  optionsOrUseWebKit: ClearCookiesStoreSelection
+): boolean | 'both' => {
+  if (typeof optionsOrUseWebKit === 'boolean') {
+    return optionsOrUseWebKit;
+  }
+
+  if (optionsOrUseWebKit === undefined) {
+    return false;
+  }
+
+  if (
+    typeof optionsOrUseWebKit !== 'object' ||
+    optionsOrUseWebKit === null ||
+    Array.isArray(optionsOrUseWebKit)
+  ) {
+    throw createCookieManagerError(
+      'invalid_cookie',
+      'Cookie store options must be an object'
+    );
+  }
+
+  switch (optionsOrUseWebKit.iosCookieStore) {
+    case undefined:
+    case 'foundation':
+      return false;
+    case 'webKit':
+      return true;
+    case 'both':
+      return 'both';
+    default:
+      throw createCookieManagerError(
+        'invalid_cookie',
+        'iosCookieStore must be "foundation", "webKit", or "both"'
       );
   }
 };
@@ -349,6 +398,39 @@ type ClearByName = {
   ): Promise<boolean>;
   /** @deprecated Use `{ iosCookieStore: 'webKit' }` instead of `true`. */
   (url: string, name: string, useWebKit?: boolean): Promise<boolean>;
+};
+
+type ClearCookiesMethod = {
+  /**
+   * Removes every cookie matching the supplied filter. iOS searches across
+   * domains in each selected store. With `iosCookieStore: 'both'`, it applies
+   * the same filter to Foundation and the default persistent WebKit store
+   * and waits for both operations. If either fails, the Promise rejects with
+   * a native error. Cookies already removed from either store stay removed.
+   *
+   * Android searches only cookies applicable to `url` and runs one operation
+   * in the selected profile, including when `'both'` is passed.
+   *
+   * @param url A valid URL. Android uses its host, path, and scheme to find
+   * candidates. On iOS, the URL is validated but does not limit the search.
+   * @param filter A non-empty combination of `name`, `domain`, `path`, and
+   * `secure`. All supplied fields must match. A domain filter can match
+   * both host-only and domain cookies. `secure: false` matches cookies without
+   * the Secure attribute.
+   * @param options iOS store selection (defaults to Foundation) or Android
+   * profile selection (defaults to the default profile). For legacy boolean
+   * calls, `true` selects WebKit and `false` selects Foundation on iOS.
+   * @returns Resolves without a value, including when no cookies match.
+   * Android flushes any removals before resolving.
+   * @throws The Promise rejects with `invalid_url`, `invalid_cookie` (including
+   * an empty filter), `not_supported`, or `storage_error`. Android requires
+   * `GET_COOKIE_INFO` support from the installed WebView provider.
+   */
+  (
+    url: string,
+    filter: CookieFilter,
+    options?: ClearCookiesOptions | boolean
+  ): Promise<void>;
 };
 
 const COOKIE_FILTER_FIELDS: ReadonlySet<string> = new Set([
@@ -759,20 +841,36 @@ const clearByName: ClearByName = (url, name, optionsOrUseWebKit) =>
     CookieManagerNative.clearByName(url, name, useWebKit, profile)
   );
 
-const clearCookies = (
-  url: string,
-  filter: CookieFilter,
-  options?: IOSCookieStoreOptions | boolean
-): Promise<void> => {
+const clearCookies: ClearCookiesMethod = (url, filter, options) => {
   try {
     const normalizedFilter = normalizeCookieFilter(filter);
-    return withIOSCookieStore(options, (useWebKit, profile) =>
+    const store = normalizeClearCookiesStore(options);
+    const profile = normalizeAndroidProfile(options);
+
+    if (store !== 'both' || Platform.OS !== 'ios') {
+      return CookieManagerNative.clearCookies(
+        url,
+        normalizedFilter,
+        store === 'both' ? false : store,
+        profile
+      );
+    }
+
+    const clearStore = async (useWebKit: boolean) =>
       CookieManagerNative.clearCookies(
         url,
         normalizedFilter,
         useWebKit,
         profile
-      )
+      );
+
+    return Promise.allSettled([clearStore(false), clearStore(true)]).then(
+      (results) => {
+        const failure = results.find((result) => result.status === 'rejected');
+        if (failure?.status === 'rejected') {
+          throw failure.reason;
+        }
+      }
     );
   } catch (error) {
     return Promise.reject(error);
@@ -871,34 +969,6 @@ const CookieManager = {
    * @returns `true` when matching cookies were removed, or `false` when none matched.
    */
   clearByName,
-  /**
-   * Removes every cookie matching the supplied filter in the selected store.
-   *
-   * A field that is not provided does not restrict the search. For example,
-   * `{ domain: 'example.com' }` does not restrict cookie names or paths.
-   * At least one filter field must be provided; an empty filter is rejected.
-   *
-   * On iOS, the filter searches the entire selected store across domains,
-   * independently of the URL's host and path. Android only searches cookies
-   * applicable to `url`: other domains and non-matching paths remain untouched.
-   * For example, to remove cookies with `path: '/account'` on Android, pass
-   * `https://example.com/account`, not `https://example.com/`.
-   *
-   * @param url Valid URL. Android uses its host, path, and scheme to find
-   * candidates; iOS validates it but searches the entire selected store.
-   * @param filter Fields that must all match: `name`, `domain`, `path`, and
-   * `secure`. Omitted fields do not restrict the search. `secure: false`
-   * matches cookies without the Secure attribute. One domain filter can match
-   * both host-only and domain cookies.
-   * @param options Selects the iOS store with `iosCookieStore` (default:
-   * Foundation) or the Android WebView store with `profile` (default:
-   * the default profile). The URL does not select a profile.
-   * @returns A completion Promise with no public result value. It also resolves when
-   * no cookies match. Android flushes any removals before resolving.
-   * @throws The Promise rejects with `invalid_url`, `invalid_cookie`,
-   * `not_supported`, or `storage_error`. Android requires GET_COOKIE_INFO
-   * support from the installed WebView provider.
-   */
   clearCookies,
   /**
    * Waits for Android cookie persistence for the selected profile. Mutations

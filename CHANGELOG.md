@@ -2,7 +2,11 @@
 
 ---
 
-## v7.1.1 (Unreleased) — AGP 9 Kotlin compatibility
+## v7.1.1 (Unreleased) — iOS cookie cleanup and AGP 9 Kotlin compatibility
+
+### Added
+
+- Added `iosCookieStore: 'both'` to `clearCookies()`. On iOS, one validated filter applies to Foundation and the default WebKit store. The Promise waits for both operations and rejects if either fails. On Android, the call performs one operation in the selected profile or default store.
 
 ### Android / AGP
 

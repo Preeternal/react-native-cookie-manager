@@ -26,6 +26,39 @@ const assert: (condition: unknown, message: string) => asserts condition = (
 export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
   const { mode, url, value } = host.getConstants();
   const cookie = { name, value, path: '/', maxAge: 3600 };
+  if (mode === 'clear-both') {
+    const stores = ['foundation', 'webKit'] as const;
+    const filter = { name, path: '/account' };
+    const accountCookie = { ...cookie, path: filter.path };
+    const readStore = (iosCookieStore: (typeof stores)[number]) =>
+      CookieManager.getAllAsArray({ iosCookieStore, filter: { name } });
+
+    for (const iosCookieStore of stores) {
+      await CookieManager.setMany(url, [cookie, accountCookie], {
+        iosCookieStore,
+      });
+      const initial = await readStore(iosCookieStore);
+      assert(
+        initial.some(({ path }) => path === '/') &&
+          initial.some(({ path }) => path === filter.path),
+        `${iosCookieStore}: missing cleanup fixtures`
+      );
+    }
+
+    for (const attempt of ['initial cleanup', 'no matching cookies']) {
+      await CookieManager.clearCookies(url, filter, { iosCookieStore: 'both' });
+      for (const iosCookieStore of stores) {
+        const remaining = await readStore(iosCookieStore);
+        assert(
+          remaining.length === 1 &&
+            remaining[0]?.path === '/' &&
+            remaining[0]?.value === value,
+          `${iosCookieStore}: expected only the root cookie after ${attempt}`
+        );
+      }
+    }
+    return;
+  }
   if (mode === 'batch-validation') {
     // Bypass JS prevalidation to exercise the native NSArray boundary itself.
     const native = TurboModuleRegistry.getEnforcing<Spec>('CookieManager');

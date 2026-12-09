@@ -37,7 +37,11 @@ jest.mock('../NativeCookieManager', () => ({
 }));
 
 import mockNativeModule from '../NativeCookieManager';
-import CookieManager, { isCookieManagerError } from '../index';
+import CookieManager, {
+  isCookieManagerError,
+  type CookieFilter,
+  type IOSCookieStoreOptions,
+} from '../index';
 
 const mockRemoveSessionCookies = jest.mocked(
   mockNativeModule.removeSessionCookies
@@ -283,7 +287,7 @@ describe('set', () => {
     expect(mockSetCookie).not.toHaveBeenCalled();
   });
 
-  it('does not accept the removeSessionCookies-only both selector', async () => {
+  it('does not accept both as a write store selector', async () => {
     await expect(
       CookieManager.set('https://example.com', cookie, {
         iosCookieStore: 'both',
@@ -595,7 +599,122 @@ describe('iOS cookie store options', () => {
 
 describe('clearCookies filters', () => {
   beforeEach(() => {
+    setPlatform('ios');
     mockClearCookies.mockClear();
+  });
+
+  it('applies one filter to both iOS stores and propagates a WebKit error', async () => {
+    const webKitError = Object.assign(new Error('WebKit deletion failed'), {
+      code: 'storage_error',
+    });
+    mockClearCookies
+      .mockResolvedValueOnce(undefined)
+      .mockRejectedValueOnce(webKitError);
+
+    await expect(
+      CookieManager.clearCookies(
+        'https://example.com/account',
+        { name: 'session', path: '/account' },
+        { iosCookieStore: 'both' }
+      )
+    ).rejects.toBe(webKitError);
+
+    expect(mockClearCookies).toHaveBeenNthCalledWith(
+      1,
+      'https://example.com/account',
+      { name: 'session', path: '/account' },
+      false,
+      undefined
+    );
+    expect(mockClearCookies).toHaveBeenNthCalledWith(
+      2,
+      'https://example.com/account',
+      { name: 'session', path: '/account' },
+      true,
+      undefined
+    );
+  });
+
+  it('waits for WebKit after Foundation fails', async () => {
+    const foundationError = new Error('Foundation deletion failed');
+    let resolveWebKit: () => void = () => undefined;
+    const webKitPending = new Promise<void>((resolve) => {
+      resolveWebKit = resolve;
+    });
+    mockClearCookies
+      .mockRejectedValueOnce(foundationError)
+      .mockReturnValueOnce(webKitPending);
+
+    const result = CookieManager.clearCookies(
+      'https://example.com',
+      { name: 'session' },
+      { iosCookieStore: 'both' }
+    );
+    let settled = false;
+    result.then(
+      () => {
+        settled = true;
+      },
+      () => {
+        settled = true;
+      }
+    );
+
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+    expect(settled).toBe(false);
+
+    resolveWebKit();
+    await expect(result).rejects.toBe(foundationError);
+  });
+
+  it('passes the validated filter before the caller can change it', async () => {
+    const values: CookieFilter[] = [];
+    const captureFilter: typeof mockNativeModule.clearCookies = async (
+      _url,
+      filter
+    ) => {
+      values.push({ ...filter });
+    };
+    mockClearCookies
+      .mockImplementationOnce(captureFilter)
+      .mockImplementationOnce(captureFilter);
+
+    const filter: CookieFilter = { name: 'session', domain: 'example.com' };
+    const result = CookieManager.clearCookies('https://example.com', filter, {
+      iosCookieStore: 'both',
+    });
+    delete filter.name;
+
+    await expect(result).resolves.toBeUndefined();
+    expect(values).toEqual([
+      { name: 'session', domain: 'example.com' },
+      { name: 'session', domain: 'example.com' },
+    ]);
+  });
+
+  it('accepts an options argument typed as a selector or a legacy boolean', async () => {
+    const url = 'https://example.com';
+    const filter = { name: 'session' };
+    const clear = (options: IOSCookieStoreOptions | boolean) =>
+      CookieManager.clearCookies(url, filter, options);
+
+    await clear(false);
+    await clear({ iosCookieStore: 'webKit' });
+
+    expect(mockClearCookies).toHaveBeenNthCalledWith(
+      1,
+      url,
+      filter,
+      false,
+      undefined
+    );
+    expect(mockClearCookies).toHaveBeenNthCalledWith(
+      2,
+      url,
+      filter,
+      true,
+      undefined
+    );
   });
 
   it('forwards the filter and selected store/profile', async () => {
@@ -623,11 +742,12 @@ describe('clearCookies filters', () => {
     );
   });
 
-  it('allows a partial filter for broad deletion', async () => {
+  it('uses only Foundation by default and allows a partial filter', async () => {
     await CookieManager.clearCookies('https://example.com', {
       domain: 'example.com',
     });
 
+    expect(mockClearCookies).toHaveBeenCalledTimes(1);
     expect(mockClearCookies).toHaveBeenCalledWith(
       'https://example.com',
       { domain: 'example.com' },
@@ -661,6 +781,7 @@ describe('Android profile options', () => {
     mockGetCookieHeader.mockClear();
     mockClearAll.mockClear();
     mockClearByName.mockClear();
+    mockClearCookies.mockClear();
     mockRemoveSessionCookies.mockClear();
     mockFlush.mockClear();
     mockGetFromResponse.mockClear();
@@ -750,6 +871,22 @@ describe('Android profile options', () => {
       'account-a'
     );
     expect(mockFlush).toHaveBeenCalledWith('account-a');
+  });
+
+  it('performs one profiled operation when both is requested on Android', async () => {
+    await CookieManager.clearCookies(
+      'https://example.com/account',
+      { name: 'session' },
+      { iosCookieStore: 'both', profile: 'account-a' }
+    );
+
+    expect(mockClearCookies).toHaveBeenCalledTimes(1);
+    expect(mockClearCookies).toHaveBeenCalledWith(
+      'https://example.com/account',
+      { name: 'session' },
+      false,
+      'account-a'
+    );
   });
 
   it('supports profile lifecycle methods', async () => {
