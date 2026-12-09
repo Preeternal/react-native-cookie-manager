@@ -1,3 +1,2 @@
-// Keep React Native's SwiftPM autolinker aligned with Package.swift even if
-// its name-derivation rules change in a future React Native release.
-module.exports = { spm: { name: 'ReactNativeCookieManager' } };
+// SwiftPM naming is declared in package.json via `swiftpmConfig`.
+module.exports = {};

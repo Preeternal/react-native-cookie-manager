@@ -19,14 +19,14 @@ final class CookieSessionLogicTests: XCTestCase {
       },
       loadWebKitCookies: { completion in
         webKitLoaded = true
-        completion([webKitSessionCookie])
+        completion(.success([webKitSessionCookie]))
       },
       deleteWebKitCookie: { cookie, completion in
         deletedWebKitNames.append(cookie.name)
-        completion()
+        completion(.success(()))
       }
     ) { removed in
-      result = removed
+      result = try? removed.get()
     }
 
     XCTAssertEqual(deletedFoundationNames, ["foundation-session"])
@@ -51,14 +51,14 @@ final class CookieSessionLogicTests: XCTestCase {
         deletedFoundationNames.append(cookie.name)
       },
       loadWebKitCookies: { completion in
-        completion([webKitSessionCookie])
+        completion(.success([webKitSessionCookie]))
       },
       deleteWebKitCookie: { cookie, completion in
         deletedWebKitNames.append(cookie.name)
-        completion()
+        completion(.success(()))
       }
     ) { removed in
-      result = removed
+      result = try? removed.get()
       completionExpectation.fulfill()
     }
 
@@ -92,14 +92,14 @@ final class CookieSessionLogicTests: XCTestCase {
         deletedFoundationNames.append(cookie.name)
       },
       loadWebKitCookies: { completion in
-        completion([webKitSessionCookie, webKitPersistentCookie])
+        completion(.success([webKitSessionCookie, webKitPersistentCookie]))
       },
       deleteWebKitCookie: { cookie, completion in
         deletedWebKitNames.append(cookie.name)
-        completion()
+        completion(.success(()))
       }
     ) { removed in
-      result = removed
+      result = try? removed.get()
       completionExpectation.fulfill()
     }
 
@@ -117,7 +117,7 @@ final class CookieSessionLogicTests: XCTestCase {
     )
     let secondSessionCookie = makeCookie(name: "second-session")
     var deletedNames: [String] = []
-    var deletionCompletions: [() -> Void] = []
+    var deletionCompletions: [(Result<Void, Error>) -> Void] = []
     var result: Bool?
     let completionExpectation = expectation(description: "all session cookies removed")
 
@@ -128,7 +128,7 @@ final class CookieSessionLogicTests: XCTestCase {
         deletionCompletions.append(completion)
       }
     ) { removed in
-      result = removed
+      result = try? removed.get()
       completionExpectation.fulfill()
     }
 
@@ -136,10 +136,10 @@ final class CookieSessionLogicTests: XCTestCase {
     XCTAssertEqual(deletionCompletions.count, 2)
     XCTAssertNil(result)
 
-    deletionCompletions.removeFirst()()
+    deletionCompletions.removeFirst()(.success(()))
     XCTAssertNil(result)
 
-    deletionCompletions.removeFirst()()
+    deletionCompletions.removeFirst()(.success(()))
     wait(for: [completionExpectation], timeout: 1)
     XCTAssertEqual(result, true)
   }
@@ -158,11 +158,46 @@ final class CookieSessionLogicTests: XCTestCase {
         deleteCalled = true
       }
     ) { removed in
-      result = removed
+      result = try? removed.get()
     }
 
     XCTAssertFalse(deleteCalled)
     XCTAssertEqual(result, false)
+  }
+
+  func testWebKitReadFailureIsNotReportedAsEmptyStore() {
+    let failure = NSError(domain: "test", code: 1)
+    var received: Error?
+    CookieSessionLogic.removeSessionCookies(
+      foundationCookies: [],
+      clearFoundation: false,
+      clearWebKit: true,
+      deleteFoundation: { _ in XCTFail("Unexpected Foundation deletion") },
+      loadWebKitCookies: { $0(.failure(failure)) },
+      deleteWebKitCookie: { _, _ in XCTFail("Unexpected deletion after failed read") }
+    ) { result in
+      if case let .failure(error) = result { received = error }
+    }
+    XCTAssertEqual(received as NSError?, failure)
+  }
+
+  func testDeletionFailureWaitsForRemainingCallbacksAndRejects() {
+    let failure = NSError(domain: "test", code: 2)
+    var callbacks: [(Result<Void, Error>) -> Void] = []
+    var received: Error?
+    let completed = expectation(description: "failure after all deletions")
+    CookieSessionLogic.removeSessionCookies(
+      from: [makeCookie(name: "first"), makeCookie(name: "second")],
+      delete: { _, callback in callbacks.append(callback) }
+    ) { result in
+      if case let .failure(error) = result { received = error }
+      completed.fulfill()
+    }
+    callbacks[0](.failure(failure))
+    XCTAssertNil(received)
+    callbacks[1](.success(()))
+    wait(for: [completed], timeout: 1)
+    XCTAssertEqual(received as NSError?, failure)
   }
 
   private func makeCookie(name: String, expires: Date? = nil) -> HTTPCookie {

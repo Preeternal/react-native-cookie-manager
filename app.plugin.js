@@ -24,7 +24,7 @@ if (typeof withAndroidGradleProperties !== 'function') {
 }
 
 const PROPERTY_KEY = 'react_native_cookie_manager_webkit_version';
-const MINIMUM_VERSION = [1, 6, 0];
+const MINIMUM_VERSION = [1, 9, 0];
 const VERSION_PATTERN = /^(\d+)\.(\d+)\.(\d+)((?:[-+][0-9A-Za-z.-]+)?)$/;
 
 function normalizeAndroidWebkitVersion(rawVersion) {
@@ -36,7 +36,7 @@ function normalizeAndroidWebkitVersion(rawVersion) {
   const match = VERSION_PATTERN.exec(version);
   if (!match) {
     throw new Error(
-      `${pkg.name}: invalid androidWebkitVersion '${rawVersion}'. Expected a full version such as '1.16.0'.`
+      `${pkg.name}: invalid androidWebkitVersion '${rawVersion}'. Expected a full version such as '1.18.0'.`
     );
   }
 
@@ -50,7 +50,7 @@ function normalizeAndroidWebkitVersion(rawVersion) {
 
   if (isTooOld) {
     throw new Error(
-      `${pkg.name}: androidWebkitVersion must be 1.6.0 or newer (got '${version}').`
+      `${pkg.name}: androidWebkitVersion must be 1.9.0 or newer (got '${version}').`
     );
   }
 

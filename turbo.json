@@ -21,6 +21,7 @@
     },
     "build:ios": {
       "env": [
+        "XCODE_VERSION",
         "RCT_NEW_ARCH_ENABLED",
         "RCT_REMOVE_LEGACY_ARCH",
         "RCT_USE_RN_DEP",

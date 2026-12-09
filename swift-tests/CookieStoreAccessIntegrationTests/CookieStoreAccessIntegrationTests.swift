@@ -19,6 +19,29 @@ final class CookieStoreAccessIntegrationTests: XCTestCase {
     await assertModernAttributesRoundTrip(in: .webKit)
   }
 
+  func testWebKitURLMatchFiltersCookiesForTheRequestURL() async {
+    let identifier = UUID().uuidString.lowercased()
+    let host = identifier + ".cookie-manager.invalid"
+    let url = URL(string: "https://" + host + "/account/profile")!
+    let suffix = identifier.replacingOccurrences(of: "-", with: "")
+    let rootName = "cookie_manager_root_" + suffix
+    let accountName = "cookie_manager_account_" + suffix
+    let adminName = "cookie_manager_admin_" + suffix
+
+    for cookie in [
+      makeCookie(name: rootName, value: "root", domain: host, path: "/"),
+      makeCookie(name: accountName, value: "account", domain: host, path: "/account"),
+      makeCookie(name: adminName, value: "admin", domain: host, path: "/admin"),
+    ] {
+      await set(cookie, in: .webKit)
+    }
+
+    let matching = await load(for: url, from: .webKit, matchURL: true)
+    XCTAssertEqual(Set(matching.map(\.name)), Set([rootName, accountName]))
+
+    await clearAll(from: .webKit)
+  }
+
   func testFoundationMaxAgeZeroExpiresExistingCookie() async {
     await assertMaxAgeZeroExpiresExistingCookie(in: .foundation)
   }
@@ -51,6 +74,40 @@ final class CookieStoreAccessIntegrationTests: XCTestCase {
     await clearAll(from: .webKit)
     let webKitAfterClear = await load(for: url, from: .webKit)
     XCTAssertTrue(webKitAfterClear.filter { $0.name == name }.isEmpty)
+  }
+
+  func testWebKitCallbackTimeoutSettlesOnceAndIgnoresLateCallback() async {
+    let completed = expectation(description: "timeout completion")
+    var lateCallback: (@MainActor @Sendable (Int) -> Void)?
+    var results: [Result<Int, Error>] = []
+
+    CookieStoreCallback.settle(
+      "testCookie",
+      timeout: 0.01,
+      start: { callback in
+        lateCallback = callback
+      },
+      completion: { result in
+        results.append(result)
+        completed.fulfill()
+      }
+    )
+
+    await fulfillment(of: [completed], timeout: 1)
+    await lateCallback?(42)
+    await Task.yield()
+
+    XCTAssertEqual(results.count, 1)
+    guard case let .failure(error) = results.first else {
+      return XCTFail("Expected a timeout failure")
+    }
+    guard let timeoutError = error as? CookieStoreAccessError else {
+      return XCTFail("Expected CookieStoreAccessError, got \(error)")
+    }
+    XCTAssertEqual(
+      timeoutError.errorDescription,
+      "WebKit did not answer testCookie within 1 s"
+    )
   }
 
   private func assertRoundTrip(in store: CookieStoreKind) async {
@@ -144,40 +201,61 @@ final class CookieStoreAccessIntegrationTests: XCTestCase {
   }
 
   private func set(_ cookie: HTTPCookie, in store: CookieStoreKind) async {
-    await withCheckedContinuation { continuation in
-      CookieStoreAccess.set(cookie, in: store) {
-        continuation.resume()
+    let result = await withCheckedContinuation { continuation in
+      CookieStoreAccess.set(cookie, in: store) { result in
+        continuation.resume(returning: result)
       }
+    }
+    if case let .failure(error) = result {
+      XCTFail("Cookie set failed: \(error.localizedDescription)")
     }
   }
 
-  private func load(for url: URL, from store: CookieStoreKind) async -> [HTTPCookie] {
-    await withCheckedContinuation { continuation in
+  private func load(
+    for url: URL,
+    from store: CookieStoreKind,
+    matchURL: Bool = false
+  ) async -> [HTTPCookie] {
+    let result: Result<[HTTPCookie], Error> = await withCheckedContinuation { continuation in
       CookieStoreAccess.load(
         for: url,
         from: store,
         domainMatches: { originDomain, cookieDomain in
           originDomain.caseInsensitiveCompare(cookieDomain) == .orderedSame
-        }
-      ) { cookies in
-        continuation.resume(returning: cookies)
+        },
+        matchURL: matchURL
+      ) { result in
+        continuation.resume(returning: result)
       }
+    }
+    switch result {
+    case let .success(cookies):
+      return cookies
+    case let .failure(error):
+      XCTFail("Cookie load failed: \(error.localizedDescription)")
+      return []
     }
   }
 
   private func delete(_ cookie: HTTPCookie, from store: CookieStoreKind) async {
-    await withCheckedContinuation { continuation in
-      CookieStoreAccess.delete(cookie, from: store) {
-        continuation.resume()
+    let result = await withCheckedContinuation { continuation in
+      CookieStoreAccess.delete(cookie, from: store) { result in
+        continuation.resume(returning: result)
       }
+    }
+    if case let .failure(error) = result {
+      XCTFail("Cookie deletion failed: \(error.localizedDescription)")
     }
   }
 
   private func clearAll(from store: CookieStoreKind) async {
-    await withCheckedContinuation { continuation in
-      CookieStoreAccess.clearAll(from: store) {
-        continuation.resume()
+    let result = await withCheckedContinuation { continuation in
+      CookieStoreAccess.clearAll(from: store) { result in
+        continuation.resume(returning: result)
       }
+    }
+    if case let .failure(error) = result {
+      XCTFail("Cookie cleanup failed: \(error.localizedDescription)")
     }
   }
 }

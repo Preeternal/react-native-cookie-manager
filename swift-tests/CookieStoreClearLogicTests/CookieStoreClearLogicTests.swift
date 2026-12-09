@@ -4,7 +4,7 @@ import XCTest
 final class CookieStoreClearLogicTests: XCTestCase {
   func testClearAllStoresWaitsForWebKitAfterClearingFoundation() {
     var events: [String] = []
-    var webKitCompletion: (() -> Void)?
+    var webKitCompletion: ((Result<Void, Error>) -> Void)?
 
     CookieStoreClearLogic.clearAllStores(
       clearFoundation: {
@@ -14,15 +14,17 @@ final class CookieStoreClearLogicTests: XCTestCase {
         events.append("webKitStarted")
         webKitCompletion = completion
       },
-      completion: {
-        events.append("completed")
+      completion: { result in
+        if case .success = result {
+          events.append("completed")
+        }
       }
     )
 
     XCTAssertEqual(events, ["foundation", "webKitStarted"])
     XCTAssertNotNil(webKitCompletion)
 
-    webKitCompletion?()
+    webKitCompletion?(.success(()))
     XCTAssertEqual(events, ["foundation", "webKitStarted", "completed"])
   }
 }

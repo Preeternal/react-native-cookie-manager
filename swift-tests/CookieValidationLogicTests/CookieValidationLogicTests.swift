@@ -3,6 +3,27 @@ import XCTest
 @testable import CookieValidationLogic
 
 final class CookieValidationLogicTests: XCTestCase {
+  func testRejectsIncorrectStructuredFieldTypes() throws {
+    let invalidFields: [(String, Any)] = [
+      ("name", 42), ("value", true), ("domain", 42), ("path", 42),
+      ("version", 1), ("expires", 42), ("sameSite", false),
+      ("secure", "true"), ("secure", 1), ("httpOnly", "true"),
+      ("httpOnly", 0), ("maxAge", "3600"), ("maxAge", true),
+    ]
+    for (field, value) in invalidFields {
+      var props: [String: Any] = ["name": "session", "value": "token"]
+      props[field] = value
+      XCTAssertThrowsError(
+        try CookieValidationLogic.validateStructuredFieldTypes(props as NSDictionary),
+        "Expected type rejection for \(field)"
+      )
+    }
+    try CookieValidationLogic.validateStructuredFieldTypes([
+      "name": "session", "value": "", "path": "/", "secure": false,
+      "httpOnly": true, "maxAge": 3600, "expires": NSNull(),
+    ] as NSDictionary)
+  }
+
   func testAcceptsPrintableValuesWithoutEncoding() throws {
     for value in ["a=b", "value with spaces", "quoted\"value", "žluťoučký"] {
       try validate(value: value)

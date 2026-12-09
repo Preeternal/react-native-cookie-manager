@@ -57,6 +57,42 @@ class CookieDeletionLogicTest {
   }
 
   @Test
+  fun filtersByPathDomainAndSecureAttribute() {
+    val plan = planCookieDeletion(
+      filter = CookieDeletionFilter(
+        domain = "example.com",
+        path = "/account",
+        secure = true
+      ),
+      supportsDetailedRead = true,
+      detailedReader = {
+        listOf(
+          "session=root; domain=example.com; path=/; secure",
+          "session=account; domain=.example.com; path=/account; secure",
+          "theme=account; domain=.other.example.com; path=/account; secure",
+          "theme=plain; domain=.example.com; path=/account"
+        )
+      }
+    ) as CookieDeletionPlan.Ready
+
+    assertEquals(1, plan.headers.size)
+    assertTrue(plan.headers.single().contains("Path=/account; Domain=.example.com"))
+    assertTrue(plan.headers.single().contains("; Secure"))
+  }
+
+  @Test
+  fun allowsHostOnlyHeadersWithoutDomain() {
+    val plan = planCookieDeletion(
+      filter = CookieDeletionFilter(name = "session"),
+      supportsDetailedRead = true,
+      detailedReader = { listOf("session=value; path=/") }
+    ) as CookieDeletionPlan.Ready
+
+    assertEquals(1, plan.headers.size)
+    assertFalse(plan.headers.single().contains("Domain="))
+  }
+
+  @Test
   fun preservesAttributesRequiredToDeletePartitionedCookies() {
     val plan = planCookieDeletion(
       name = "partitioned",

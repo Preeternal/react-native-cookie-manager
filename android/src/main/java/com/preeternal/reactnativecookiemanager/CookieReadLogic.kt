@@ -14,6 +14,7 @@ internal sealed interface CookieReadResult {
 internal data class ParsedCookie(
   val name: String,
   val value: String,
+  val rawNameValue: String,
   val domain: String?,
   val path: String?,
   val expiresAt: Long?,
@@ -21,6 +22,28 @@ internal data class ParsedCookie(
   val httpOnly: Boolean,
   val sameSite: String?
 )
+
+internal data class CookieFilter(
+  val name: String? = null,
+  val domain: String? = null,
+  val path: String? = null,
+  val secure: Boolean? = null
+) {
+  val requiresDetailedAttributes: Boolean
+    get() = domain != null || path != null || secure != null
+
+  fun matches(cookie: ParsedCookie): Boolean {
+    if (name != null && cookie.name != name) return false
+    if (domain != null &&
+      (cookie.domain == null || normalizeCookieDomain(cookie.domain) != normalizeCookieDomain(domain))
+    ) {
+      return false
+    }
+    if (path != null && cookie.path != path) return false
+    if (secure != null && cookie.secure != secure) return false
+    return true
+  }
+}
 
 internal fun readCookieHeaders(
   supportsDetailedRead: Boolean,
@@ -58,12 +81,15 @@ internal fun parseCookieReadResult(
       emptyList()
     } else {
       HttpCookie.parse(header).mapNotNull { cookie ->
-        if (cookie.name.isEmpty() || cookie.value.isEmpty()) {
+        if (cookie.name.isEmpty()) {
           null
         } else {
           ParsedCookie(
             name = cookie.name,
             value = cookie.value,
+            // HttpCookie removes surrounding quotes from value. Keep the wire
+            // representation separately for filtered request headers.
+            rawNameValue = header.substringBefore(';').trim(),
             domain = cookie.domain,
             path = cookie.path,
             expiresAt = if (hasAttributes) {
@@ -80,6 +106,17 @@ internal fun parseCookieReadResult(
     }
   }
 }
+
+internal fun filterCookies(
+  cookies: List<ParsedCookie>,
+  filter: CookieFilter
+): List<ParsedCookie> = cookies.filter(filter::matches)
+
+internal fun cookieHeaderValue(cookies: List<ParsedCookie>): String =
+  cookies.joinToString("; ") { it.rawNameValue }
+
+private fun normalizeCookieDomain(domain: String): String =
+  domain.trim().removePrefix(".").lowercase(Locale.US)
 
 internal fun parseSameSiteAttribute(header: String): String? =
   SAME_SITE_ATTRIBUTE.find(header)?.groupValues?.get(1)?.trim()?.lowercase(Locale.US)

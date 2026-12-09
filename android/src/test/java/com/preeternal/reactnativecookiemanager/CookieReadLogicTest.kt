@@ -67,6 +67,23 @@ class CookieReadLogicTest {
   }
 
   @Test
+  fun keepsNameValueReadsAvailableWithoutGetCookieInfo() {
+    val result = readCookieHeaders(
+      supportsDetailedRead = false,
+      detailedReader = { error("GET_COOKIE_INFO should not be called") },
+      legacyReader = { "session=abc" }
+    )
+
+    val cookie = parseCookieReadResult(result).single()
+
+    assertEquals("session", cookie.name)
+    assertEquals("abc", cookie.value)
+    assertNull(cookie.domain)
+    assertNull(cookie.path)
+    assertNull(cookie.expiresAt)
+  }
+
+  @Test
   fun fallsBackWhenWebViewRejectsDetailedRead() {
     val result = readCookieHeaders(
       supportsDetailedRead = true,
@@ -115,6 +132,96 @@ class CookieReadLogicTest {
     assertTrue(cookies[0].secure)
     assertTrue(cookies[0].httpOnly)
     assertEquals("lax", cookies[0].sameSite)
+  }
+
+  @Test
+  fun filtersDetailedCookiesByEveryProvidedField() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "session=account; domain=.Example.COM; path=/account; secure",
+          "session=root; domain=example.com; path=/; secure",
+          "session=plain; domain=example.com; path=/account"
+        )
+      )
+    )
+
+    val filtered = filterCookies(
+      cookies,
+      CookieFilter(
+        name = "session",
+        domain = "example.com",
+        path = "/account",
+        secure = true
+      )
+    )
+
+    assertEquals(1, filtered.size)
+    assertEquals("account", filtered.single().value)
+  }
+
+  @Test
+  fun filtersLegacyReadsByNameOnly() {
+    val cookies = parseCookieReadResult(CookieReadResult.Legacy("session=abc; theme=dark"))
+
+    val filtered = filterCookies(cookies, CookieFilter(name = "session"))
+
+    assertEquals(1, filtered.size)
+    assertEquals("abc", filtered.single().value)
+  }
+
+  @Test
+  fun preservesSecureFalseAsAnExactFilter() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "session=plain; domain=example.com; path=/",
+          "session=secure; domain=example.com; path=/; secure"
+        )
+      )
+    )
+
+    val filtered = filterCookies(cookies, CookieFilter(secure = false))
+
+    assertEquals(listOf("plain"), filtered.map { it.value })
+  }
+
+  @Test
+  fun preservesRawValuesInNameFilteredHeadersOnBothProviders() {
+    val pairs = listOf("session=\"a=b\"", "theme=dark", "session=", "session=\"\"")
+    val results = listOf(
+      CookieReadResult.Legacy(pairs.joinToString("; ")),
+      CookieReadResult.Detailed(pairs.map { "$it; Domain=example.com; Path=/" })
+    )
+
+    for (result in results) {
+      val cookies = parseCookieReadResult(result)
+      assertEquals(
+        "session=\"a=b\"; session=; session=\"\"",
+        cookieHeaderValue(filterCookies(cookies, CookieFilter(name = "session")))
+      )
+      assertEquals(
+        "",
+        cookieHeaderValue(filterCookies(cookies, CookieFilter(name = "missing")))
+      )
+    }
+  }
+
+  @Test
+  fun preservesQuotedValueWhenFilteringHeaderByPath() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "session=\"root\"; Domain=example.com; Path=/",
+          "session=\"account\"; Domain=example.com; Path=/account"
+        )
+      )
+    )
+
+    assertEquals(
+      "session=\"account\"",
+      cookieHeaderValue(filterCookies(cookies, CookieFilter(path = "/account")))
+    )
   }
 
   @Test
@@ -171,6 +278,31 @@ class CookieReadLogicTest {
   }
 
   @Test
+  fun preservesDetailedCookiesWithEmptyValues() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Detailed(
+        listOf(
+          "empty=; domain=example.com; path=/",
+          "session=abc; domain=example.com; path=/"
+        )
+      )
+    )
+
+    assertEquals(listOf("empty", "session"), cookies.map { it.name })
+    assertEquals(listOf("", "abc"), cookies.map { it.value })
+  }
+
+  @Test
+  fun preservesLegacyCookiesWithEmptyValues() {
+    val cookies = parseCookieReadResult(
+      CookieReadResult.Legacy("empty=; session=abc")
+    )
+
+    assertEquals(listOf("empty", "session"), cookies.map { it.name })
+    assertEquals(listOf("", "abc"), cookies.map { it.value })
+  }
+
+  @Test
   fun normalizesSupportedSameSiteAndIgnoresUnknownValues() {
     assertEquals("none", parseSameSiteAttribute("session=abc; SameSite=None; Secure"))
     assertEquals("strict", parseSameSiteAttribute("session=abc; samesite=STRICT"))
@@ -183,16 +315,16 @@ class CookieReadLogicTest {
       CookieReadResult.Detailed(
         listOf(
           "session=root; domain=example.com; path=/",
-          "session=account; domain=example.com; path=/account"
+          "session=; domain=example.com; path=/account"
         )
       )
     )
     val legacyCookies = parseCookieReadResult(
-      CookieReadResult.Legacy("session=root; session=account")
+      CookieReadResult.Legacy("session=root; session=")
     )
 
-    assertEquals(listOf("root", "account"), detailedCookies.map { it.value })
+    assertEquals(listOf("root", ""), detailedCookies.map { it.value })
     assertEquals(listOf("/", "/account"), detailedCookies.map { it.path })
-    assertEquals(listOf("root", "account"), legacyCookies.map { it.value })
+    assertEquals(listOf("root", ""), legacyCookies.map { it.value })
   }
 }

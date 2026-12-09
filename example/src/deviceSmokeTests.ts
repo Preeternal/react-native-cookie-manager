@@ -12,8 +12,11 @@ const SESSION_COOKIE = `${COOKIE_PREFIX}session`;
 const PERSISTENT_COOKIE = `${COOKIE_PREFIX}persistent`;
 const EXPIRED_COOKIE = `${COOKIE_PREFIX}expired`;
 const DUPLICATE_COOKIE = `${COOKIE_PREFIX}duplicate`;
+const EMPTY_COOKIE = `${COOKIE_PREFIX}empty`;
 const RAW_COOKIE = `${COOKIE_PREFIX}raw`;
 const LEGACY_VALIDATION_COOKIE = `${COOKIE_PREFIX}legacy_validation`;
+const BATCH_COOKIE = `${COOKIE_PREFIX}batch`;
+const BATCH_OTHER_COOKIE = `${COOKIE_PREFIX}batch_other`;
 const NETWORK_COOKIE = `${COOKIE_PREFIX}network`;
 const METRO_TEST_PATH = '/__cookie_manager_smoke__';
 const PERSISTENCE_URL = 'https://persistence.example.com/';
@@ -22,6 +25,7 @@ const PERSISTENCE_MAX_AGE_COOKIE = `${PERSISTENCE_PREFIX}max_age`;
 const PERSISTENCE_EXPIRES_COOKIE = `${PERSISTENCE_PREFIX}expires`;
 const PERSISTENCE_SESSION_COOKIE = `${PERSISTENCE_PREFIX}session`;
 const PERSISTENCE_VALUE = 'prepared_v1';
+const PROFILE_SMOKE_URL = 'https://profile.example.com/';
 
 let persistencePreparedInCurrentProcess = false;
 
@@ -181,7 +185,162 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
     await CookieManager.clearAllStores();
   });
 
+  if (Platform.OS === 'android') {
+    await run('Android named profile isolation and cleanup', async () => {
+      const suffix = String(Date.now());
+      const profileA = `smoke-profile-a-${suffix}`;
+      const profileB = `smoke-profile-b-${suffix}`;
+
+      try {
+        await CookieManager.set(PROFILE_SMOKE_URL, {
+          name: 'smoke_profile_default',
+          value: 'default',
+          path: '/',
+        });
+        await CookieManager.set(
+          PROFILE_SMOKE_URL,
+          { name: 'smoke_profile_a', value: 'a', path: '/' },
+          { profile: profileA }
+        );
+        await CookieManager.set(
+          PROFILE_SMOKE_URL,
+          { name: 'smoke_profile_b', value: 'b', path: '/' },
+          { profile: profileB }
+        );
+
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL)).smoke_profile_a ===
+            undefined,
+          'Named profile cookie leaked into the default profile'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileA }))
+            .smoke_profile_a?.value === 'a',
+          'Profile A cookie was not isolated'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileB }))
+            .smoke_profile_b?.value === 'b',
+          'Profile B cookie was not isolated'
+        );
+
+        await CookieManager.clearAll({ profile: profileA });
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileA }))
+            .smoke_profile_a === undefined,
+          'clearAll(profile A) did not clear profile A'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileB }))
+            .smoke_profile_b?.value === 'b',
+          'clearAll(profile A) cleared profile B'
+        );
+
+        await CookieManager.clearAllStores();
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL)).smoke_profile_default ===
+            undefined,
+          'clearAllStores() did not clear the default profile'
+        );
+        assert(
+          (await CookieManager.get(PROFILE_SMOKE_URL, { profile: profileB }))
+            .smoke_profile_b === undefined,
+          'clearAllStores() did not clear profile B'
+        );
+
+        const deletion = await CookieManager.deleteAllProfiles();
+        assert(
+          Array.isArray(deletion.deleted) && Array.isArray(deletion.failed),
+          'deleteAllProfiles() did not return a deletion report'
+        );
+        assert(
+          deletion.deleted.every((profile) => profile !== 'Default'),
+          'deleteAllProfiles() attempted to delete the default profile'
+        );
+        assert(
+          deletion.failed.every(
+            (failure) =>
+              failure.profile !== 'Default' &&
+              typeof failure.code === 'string' &&
+              failure.code.length > 0 &&
+              typeof failure.message === 'string' &&
+              failure.message.length > 0
+          ),
+          'deleteAllProfiles() returned an invalid failure diagnostic'
+        );
+        for (const profile of [profileA, profileB]) {
+          const count =
+            deletion.deleted.filter((name) => name === profile).length +
+            deletion.failed.filter((failure) => failure.profile === profile)
+              .length;
+          assert(
+            count === 1,
+            `Expected exactly one deletion result for ${profile}`
+          );
+        }
+      } catch (error) {
+        if (isCookieManagerError(error) && error.code === 'not_supported') {
+          throw new SkippedCheck(
+            'Android System WebView does not support MULTI_PROFILE'
+          );
+        }
+        throw error;
+      }
+    });
+  }
+
   for (const store of stores) {
+    await run(`${store.label}: setMany`, async () => {
+      const options = { iosCookieStore: store.iosCookieStore } as const;
+      const batch = [
+        { name: BATCH_COOKIE, value: 'first', path: '/' },
+        { name: BATCH_COOKIE, value: 'second', path: '/' },
+        { name: BATCH_OTHER_COOKIE, value: nonce, path: '/' },
+      ];
+
+      assert(
+        await CookieManager.setMany(TEST_URL, batch, options),
+        'setMany() returned false'
+      );
+      assert(
+        await CookieManager.setMany(TEST_URL, [], options),
+        'Empty setMany() did not resolve successfully'
+      );
+
+      const stored = await CookieManager.get(TEST_URL, options);
+      assert(
+        stored[BATCH_COOKIE]?.value === 'second' &&
+          stored[BATCH_OTHER_COOKIE]?.value === nonce,
+        'setMany() values were not visible immediately after await'
+      );
+      let rejected = false;
+      try {
+        await CookieManager.setMany(
+          TEST_URL,
+          [
+            { name: BATCH_COOKIE, value: 'must-not-be-stored', path: '/' },
+            { name: BATCH_OTHER_COOKIE, value: 'invalid; Secure', path: '/' },
+            { name: `${BATCH_COOKIE}_after`, value: 'after', path: '/' },
+          ],
+          options
+        );
+      } catch (error) {
+        assert(
+          isCookieManagerError(error) && error.code === 'invalid_cookie',
+          'Expected native batch prevalidation rejection'
+        );
+        rejected = true;
+      }
+      assert(rejected, 'Invalid middle cookie was accepted');
+      const unchanged = await CookieManager.get(TEST_URL, options);
+      assert(
+        unchanged[BATCH_COOKIE]?.value === 'second' &&
+          unchanged[BATCH_OTHER_COOKIE]?.value === nonce &&
+          !unchanged[`${BATCH_COOKIE}_after`],
+        'Invalid middle cookie caused a partial write'
+      );
+    });
+
     await run(`${store.label}: set cookies`, async () => {
       const cookieDefaults: Pick<Cookie, 'domain' | 'secure'> = {
         domain: TEST_DOMAIN,
@@ -258,6 +417,172 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
         'Missing /account variant'
       );
     });
+
+    await run(`${store.label}: read filters`, async () => {
+      const filter = { name: DUPLICATE_COOKIE, path: '/account' } as const;
+
+      let filtered: ReadonlyArray<Cookie>;
+      try {
+        filtered = await CookieManager.getAsArray(TEST_URL, {
+          iosCookieStore: store.iosCookieStore,
+          filter,
+        });
+      } catch (error) {
+        if (
+          Platform.OS === 'android' &&
+          isCookieManagerError(error) &&
+          error.code === 'not_supported'
+        ) {
+          throw new SkippedCheck(
+            'Android System WebView does not expose cookie attributes'
+          );
+        }
+        throw error;
+      }
+
+      assert(
+        filtered.length === 1 && filtered[0]?.value === 'account',
+        'getAsArray() did not apply the read filter'
+      );
+
+      const collapsed = await CookieManager.get(TEST_URL, {
+        iosCookieStore: store.iosCookieStore,
+        filter,
+      });
+      assert(
+        collapsed[DUPLICATE_COOKIE]?.value === 'account',
+        'get() did not apply the read filter'
+      );
+
+      const header = await CookieManager.getCookieHeader(TEST_URL, {
+        iosCookieStore: store.iosCookieStore,
+        filter,
+      });
+      assert(
+        header === `${DUPLICATE_COOKIE}=account`,
+        'getCookieHeader() did not apply the read filter'
+      );
+
+      if (Platform.OS === 'ios') {
+        const all = await CookieManager.getAll({
+          iosCookieStore: store.iosCookieStore,
+          filter,
+        });
+        const allAsArray = await CookieManager.getAllAsArray({
+          iosCookieStore: store.iosCookieStore,
+          filter,
+        });
+        assert(
+          all[DUPLICATE_COOKIE]?.value === 'account' &&
+            allAsArray.length === 1 &&
+            allAsArray[0]?.value === 'account',
+          'getAll() read filters did not match'
+        );
+      }
+    });
+
+    await run(`${store.label}: clearCookies path filter`, async () => {
+      await CookieManager.clearCookies(
+        TEST_URL,
+        { name: DUPLICATE_COOKIE, path: '/account' },
+        { iosCookieStore: store.iosCookieStore }
+      );
+
+      const remaining = await CookieManager.getAsArray(TEST_URL, {
+        iosCookieStore: store.iosCookieStore,
+      });
+      const duplicates = remaining.filter(
+        (cookie) => cookie.name === DUPLICATE_COOKIE
+      );
+      assert(
+        duplicates.some((cookie) => cookie.path === '/'),
+        'Path filter removed the root-path variant'
+      );
+      assert(
+        duplicates.every((cookie) => cookie.path !== '/account'),
+        'Path filter left the account variant'
+      );
+
+      await CookieManager.set(
+        TEST_URL,
+        {
+          name: DUPLICATE_COOKIE,
+          value: 'account',
+          domain: TEST_DOMAIN,
+          path: '/account',
+          secure: true,
+        },
+        { iosCookieStore: store.iosCookieStore }
+      );
+    });
+
+    if (Platform.OS === 'android') {
+      await run(`${store.label}: empty-value round trip`, async () => {
+        const options = { iosCookieStore: store.iosCookieStore };
+        const emptyCookie: Cookie = {
+          name: EMPTY_COOKIE,
+          value: '',
+          domain: TEST_DOMAIN,
+          path: '/',
+          secure: true,
+        };
+
+        assert(
+          await CookieManager.set(TEST_URL, emptyCookie, options),
+          'set() rejected the empty-value cookie'
+        );
+        const singleCookies = await CookieManager.get(TEST_URL, options);
+        assert(
+          singleCookies[EMPTY_COOKIE]?.value === '',
+          'get() did not preserve the empty value'
+        );
+        const singleArray = await CookieManager.getAsArray(TEST_URL, options);
+        const emptyVariants = singleArray.filter(
+          (cookie) => cookie.name === EMPTY_COOKIE
+        );
+        assert(
+          emptyVariants.length === 1 && emptyVariants[0]?.value === '',
+          'getAsArray() did not preserve the empty-value cookie'
+        );
+
+        assert(
+          await CookieManager.set(
+            TEST_URL,
+            { ...emptyCookie, value: 'account', path: '/account' },
+            options
+          ),
+          'set() rejected the same-name /account cookie'
+        );
+        const cookies = await CookieManager.getAsArray(TEST_URL, options);
+        const variants = cookies.filter(
+          (cookie) => cookie.name === EMPTY_COOKIE
+        );
+        assert(
+          variants.length === 2 &&
+            variants.some((cookie) => cookie.value === '') &&
+            variants.some((cookie) => cookie.value === 'account'),
+          'getAsArray() did not preserve both empty and nonempty variants'
+        );
+        if (variants.every((cookie) => cookie.path != null)) {
+          assert(
+            variants.some(
+              (cookie) => cookie.path === '/' && cookie.value === ''
+            ) &&
+              variants.some(
+                (cookie) =>
+                  cookie.path === '/account' && cookie.value === 'account'
+              ),
+            'Detailed read did not preserve the values for each path'
+          );
+        }
+        const collapsed = await CookieManager.get(TEST_URL, options);
+        assert(
+          collapsed[EMPTY_COOKIE]?.value ===
+            variants[variants.length - 1]?.value,
+          'get() did not keep the last same-name cookie from getAsArray()'
+        );
+      });
+    }
 
     await run(`${store.label}: structured metadata`, async () => {
       const cookies = await CookieManager.getAsArray(TEST_URL, {
@@ -628,11 +953,6 @@ export const verifyPersistenceTest = async (): Promise<DeviceSmokeReport> => {
             item.name === PERSISTENCE_MAX_AGE_COOKIE &&
             item.value === PERSISTENCE_VALUE
         );
-        if (Platform.OS === 'ios' && store.useWebKit && !cookie) {
-          throw new SkippedCheck(
-            'No WKWebView was initialized before termination; WebKit durability is unavailable in this example'
-          );
-        }
         assert(
           cookie,
           `Max-Age cookie was not restored; ${describeCookies(restoredCookies)}`
@@ -650,11 +970,6 @@ export const verifyPersistenceTest = async (): Promise<DeviceSmokeReport> => {
             item.name === PERSISTENCE_EXPIRES_COOKIE &&
             item.value === PERSISTENCE_VALUE
         );
-        if (Platform.OS === 'ios' && store.useWebKit && !cookie) {
-          throw new SkippedCheck(
-            'No WKWebView was initialized before termination; WebKit durability is unavailable in this example'
-          );
-        }
         assert(
           cookie,
           `Expires cookie was not restored; ${describeCookies(restoredCookies)}`

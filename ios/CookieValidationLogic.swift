@@ -1,6 +1,35 @@
 import Foundation
 
 enum CookieValidationLogic {
+  // Arrays cross the iOS bridge as NSDictionary objects, without the typed
+  // field conversions used by the single-cookie codegen struct.
+  static func validateStructuredFieldTypes(_ props: NSDictionary) throws {
+    for field in ["name", "value"] {
+      guard props[field] is String else {
+        throw CookieValidationError.invalid("Cookie \(field) must be a string")
+      }
+    }
+    for field in ["domain", "path", "version", "expires", "sameSite"] {
+      if let value = props[field], !(value is NSNull), !(value is String) {
+        throw CookieValidationError.invalid("Cookie \(field) must be a string")
+      }
+    }
+    for field in ["secure", "httpOnly"] {
+      if let value = props[field], !(value is NSNull) {
+        guard let number = value as? NSNumber,
+              CFGetTypeID(number) == CFBooleanGetTypeID() else {
+          throw CookieValidationError.invalid("Cookie \(field) must be a boolean")
+        }
+      }
+    }
+    if let value = props["maxAge"], !(value is NSNull) {
+      guard let number = value as? NSNumber,
+            CFGetTypeID(number) != CFBooleanGetTypeID() else {
+        throw CookieValidationError.invalid("Cookie maxAge must be a number")
+      }
+    }
+  }
+
   static func validateStructuredStrings(
     name: String,
     value: String,

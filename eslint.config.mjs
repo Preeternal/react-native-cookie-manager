@@ -24,6 +24,13 @@ export default defineConfig([
     },
   },
   {
+    files: ['**/*.mjs'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+    },
+  },
+  {
     ignores: [
       'eslint.config.mjs',
       'node_modules/',
@@ -32,9 +39,6 @@ export default defineConfig([
       'example/android/build/',
       'example/android/app/build/',
       'example/ios/build/',
-      'example-spm/android/build/',
-      'example-spm/android/app/build/',
-      'example-spm/ios/build/',
     ],
   },
 ]);

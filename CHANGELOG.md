@@ -2,6 +2,56 @@
 
 ---
 
+## v7.1.0 — Expanded cookie-store management
+
+### Upgrading from v7.0.x
+
+- Rebuild the native app after updating. CocoaPods users should run `pod install`; Expo users need a new development build.
+- **SwiftPM:** The example now uses React Native `0.88.2`. A SwiftPM simulator build of this release was also verified with React Native `0.87.1`.
+- **Review logout cleanup:** Android `clearAllStores()` now clears cookies in the default profile and every named profile. Use `clearAll()` for default-profile-only cleanup, or `clearAll({ profile })` for one named profile.
+- **Update old AndroidX WebKit overrides:** the minimum is now `1.9.0` (previously `1.6.0`); the default is `1.18.0`. Remove an older override or raise it in Gradle / the Expo plugin. This applies even when the app does not use profiles.
+
+### Android / AGP
+
+- Removed hard-coded AGP and Kotlin Gradle Plugin pins from the library.
+- Enabled the modern Android DSL and built-in Kotlin in the example while preserving the AGP 8 fallback.
+- Updated the example to AGP `9.2.1` and Gradle `9.4.1`.
+
+### Added
+
+- Added `match: 'url'` to `get()` and `getAsArray()` for explicit URL-scoped reads from the iOS WebKit store. On iOS 27 and newer, builds made with Xcode 27 or newer use WebKit's native URL lookup; older iOS versions or Xcode builds use the compatible domain, path, `Secure`, and expiry filter. Existing reads without the option keep their domain-based WebKit behavior.
+- Added the optional `filter` field next to `match: 'url'` in the read options for `get()`, `getAsArray()`, `getAll()`, `getAllAsArray()`, and `getCookieHeader()`. It reuses `CookieFilter` semantics from `clearCookies()`, filters after the method's normal URL/store selection, and only narrows the result; omitting it preserves existing behavior. Android supports name-only filtering on legacy providers; attribute filters require `GET_COOKIE_INFO`, while `getAll()` and `getAllAsArray()` remain iOS-only.
+- Added the public `clearCookies(url, filter, options?)` API for cleanup by optional cookie `name`, `domain`, `path`, and `secure` fields. It is the shared `CookieFilter` counterpart to read filtering: iOS can enumerate the selected store across domains; Android only removes matching cookies visible to the supplied URL and requires `GET_COOKIE_INFO` support. A domain filter matches with or without a leading dot and can select both host-only and domain cookies.
+- Added `setMany(url, cookies, options?)` for ordered batch writes with complete prevalidation, completion-aware native persistence, empty-batch success, and diagnostic index/name reporting for observed partial failures. Android performs one persistence flush after the batch; a failure after an earlier accepted item may leave a partial batch stored.
+- Added Android `{ profile }` options to cookie reads, writes, cleanup, and `flush()`. The value matches `react-native-webview`'s `<WebView profile={name} />`; explicit profiles reject with `not_supported` when the installed WebView lacks `MULTI_PROFILE`. Cookie-store operations create a missing named profile on first access, including reads. Queued profile operations are cancelled on timeout; operations already started return their actual result. React Native Fetch/Axios continue to use the default store; named-profile cookies are not migrated or shared automatically.
+- Added Android `deleteProfile(profile)` and `deleteAllProfiles()` for removing named AndroidX WebView profiles. `deleteAllProfiles()` attempts every named profile and returns separate `deleted` and per-profile `failed` results. Profile WebViews must be unmounted before deletion, and AndroidX may require retrying after a cold launch if a profile remains loaded in memory.
+
+### Changed
+
+- Updated the default AndroidX WebKit dependency to `1.18.0`. Profile support raises the minimum package-specific Gradle, shared `rootProject.ext.webkitVersion`, and Expo override to `1.9.0`.
+- Expanded Android `clearAllStores()` to clear cookies from the default profile and all named profiles when `MULTI_PROFILE` is available. It does not delete profile definitions or non-cookie profile data.
+
+### Template & example
+
+- Updated to the latest React Native library template with React Native `0.88.2`, React `19.3.0`, and refreshed dependencies.
+- Migrated the iOS example to the React Native 0.88 scene delegate layout.
+- Replaced the separate SwiftPM example with one example supporting both CocoaPods and Swift Package Manager.
+- Updated CI to build the same example through both CocoaPods and Swift Package Manager.
+
+### Fixed
+
+- iOS WebKit writes and other cookie-store operations now keep a lazy default-store `WKWebView` alive and reject stalled callbacks with `storage_error` after a bounded timeout. Late callbacks cannot settle the same operation twice.
+- iOS `removeSessionCookies()` propagates WebKit read and deletion failures instead of reporting an empty store or successful cleanup.
+- Android `get()` and `getAsArray()` now preserve cookies with an empty value in both detailed and legacy reads.
+- Android cookie-store operations no longer enable cookies as a side effect. Direct writes and deletions remain available when the app has disabled WebView cookie acceptance, without changing that policy.
+
+### Tests
+
+- Added regression and native integration tests for the new features and fixes, including Android profile isolation and deletion.
+- Expanded installation and build checks for React Native `0.88.2`, `0.89.0-rc.5`, Expo SDK 58, CocoaPods, and SwiftPM.
+
+---
+
 ## v7.0.0: New Architecture, SwiftPM, and iOS cookie-store events
 
 v7 requires the React Native New Architecture. It also adds Swift Package Manager support, iOS cookie change events, safer structured writes, named iOS store options, and stable error codes.

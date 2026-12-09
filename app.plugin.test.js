@@ -38,14 +38,14 @@ test('does not write the default when the option is omitted', () => {
 test('adds and updates the AndroidX WebKit Gradle property', () => {
   const config = {};
 
-  plugin(config, { androidWebkitVersion: '1.15.0' });
-  plugin(config, { androidWebkitVersion: '1.16.0' });
+  plugin(config, { androidWebkitVersion: '1.17.0' });
+  plugin(config, { androidWebkitVersion: '1.18.0' });
 
   assert.deepEqual(config.androidGradleProperties, [
     {
       type: 'property',
       key: 'react_native_cookie_manager_webkit_version',
-      value: '1.16.0',
+      value: '1.18.0',
     },
   ]);
 });
@@ -58,17 +58,25 @@ test('accepts AndroidX prerelease versions above the minimum', () => {
   assert.equal(config.androidGradleProperties[0].value, '1.17.0-alpha01');
 });
 
+test('accepts the AndroidX WebKit 1.9.0 minimum override', () => {
+  const config = {};
+
+  plugin(config, { androidWebkitVersion: '1.9.0' });
+
+  assert.equal(config.androidGradleProperties[0].value, '1.9.0');
+});
+
 test('rejects malformed and unsupported versions', () => {
   assert.throws(
     () => plugin({}, { androidWebkitVersion: 'latest' }),
     /Expected a full version/
   );
   assert.throws(
-    () => plugin({}, { androidWebkitVersion: '1.5.0' }),
-    /must be 1\.6\.0 or newer/
+    () => plugin({}, { androidWebkitVersion: '1.8.0' }),
+    /must be 1\.9\.0 or newer/
   );
   assert.throws(
-    () => plugin({}, { androidWebkitVersion: '1.6.0-alpha01' }),
-    /must be 1\.6\.0 or newer/
+    () => plugin({}, { androidWebkitVersion: '1.9.0-alpha01' }),
+    /must be 1\.9\.0 or newer/
   );
 });
