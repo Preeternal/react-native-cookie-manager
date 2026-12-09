@@ -1,7 +1,7 @@
 PODS:
   - boost (1.84.0):
     - ReactNativeDependencies
-  - CookieManager (7.0.0):
+  - CookieManager (7.1.0):
     - hermes-engine
     - RCTRequired
     - RCTTypeSafety
@@ -2039,7 +2039,7 @@ EXTERNAL SOURCES:
 
 SPEC CHECKSUMS:
   boost: 8502bfdc46e2804408af2e163049ece181009af4
-  CookieManager: 7024ecea9a03ad20b378d045b77603f51d68e0d4
+  CookieManager: 5d89e643f92612e212b9d1ea8244bf2c67e3dde1
   DoubleConversion: 501a575c40c0b50c89685762dd3e415e6bb26fb0
   fast_float: 7c925d1cebf8328d4018d061f49377e9f887e3b4
   FBLazyVector: cda44267cd9e00fbd5ee24a235285661196430b9

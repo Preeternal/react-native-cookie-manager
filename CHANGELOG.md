@@ -2,7 +2,7 @@
 
 ---
 
-## v7.1.0 (Unreleased) — Expanded cookie-store management
+## v7.1.0 — Expanded cookie-store management
 
 ### Upgrading from v7.0.x
 
