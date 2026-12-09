@@ -65,6 +65,7 @@ export type SetCookieOptions = IOSCookieStoreOptions & {
    * @deprecated This temporary v7 compatibility option will be removed in the
    * next major version. Validation is enabled by default; use `false` only
    * while migrating input that relied on native-store handling in v6.
+   * Structural safety checks still apply when this is `false`.
    */
   validate?: boolean;
 };
@@ -322,6 +323,8 @@ type GetCookieHeaderMethod = {
   /**
    * Returns URL-selected cookies as a `Cookie` request-header value. Filtering
    * happens before the header is assembled, so duplicate names are preserved.
+   * For WebKit, a URL alone cannot reproduce the `SameSite`, partition, or
+   * third-party context of a request made inside a WebView.
    * @param url URL whose applicable cookies should be read.
    * @param options Store/profile selection and optional filter.
    * @returns A `Cookie` header value, or `''` when no cookies match.
@@ -924,19 +927,19 @@ const CookieManager = {
   /**
    * Imports one raw `Set-Cookie` header into Foundation on iOS or the selected Android profile.
    * @param url URL providing the cookie's host context.
-   * @param cookie One complete `Set-Cookie` header value. Call once per header.
+   * @param cookieHeader One complete `Set-Cookie` header value. Call once per header.
    * @param options Android profile selection.
    * @returns On iOS, `true` after processing the header. On Android, the provider's acceptance result after flushing.
    */
   setFromResponse: (
     url: string,
-    cookie: string,
+    cookieHeader: string,
     options: AndroidProfileOptions = {}
   ) => {
     try {
       return CookieManagerNative.setFromResponse(
         url,
-        cookie,
+        cookieHeader,
         normalizeAndroidProfile(options)
       );
     } catch (error) {
@@ -945,7 +948,8 @@ const CookieManager = {
   },
   /**
    * Deletes one named Android WebView profile and its profile-scoped data.
-   * Unmount WebViews using the profile first. iOS rejects as unsupported.
+   * Unmount WebViews using the profile first. AndroidX can still reject deletion
+   * if the profile is loaded in memory. iOS rejects as unsupported.
    * @param profile Non-empty Android WebView profile name.
    * @returns `true` if AndroidX accepted deletion, or `false` if the profile did not exist. Disk cleanup may continue asynchronously.
    */
