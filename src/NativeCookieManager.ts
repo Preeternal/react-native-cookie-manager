@@ -4,48 +4,77 @@ import {
   type TurboModule,
 } from 'react-native';
 
+/** SameSite policy. Writing `'none'` requires `secure: true`. */
 export type CookieSameSite = 'lax' | 'strict' | 'none';
 
+/** Cookie data for structured writes and reads. Read attributes depend on the native store. */
 export type Cookie = {
+  /** Cookie name. Required for writes. */
   name: string;
+  /** Cookie value. An empty string is valid. Native reads can include HttpOnly values. */
   value: string;
+  /** Cookie path. A non-empty path in a validated write starts with `/`. */
   path?: string;
+  /** Cookie domain. A write defaults to the URL's host when omitted, which can still produce a domain cookie. */
   domain?: string;
+  /** Legacy cookie version exposed by some native stores. */
   version?: string;
+  /** Absolute expiry as an ISO 8601 string. Reads expose the stored expiry when available. */
   expires?: string;
+  /** Secure attribute. Legacy Android reads may return `false` when it is unknown. */
   secure?: boolean;
+  /** HttpOnly attribute. Legacy Android reads may return `false` when it is unknown. */
   httpOnly?: boolean;
+  /** SameSite policy when the native store exposes it. */
   sameSite?: CookieSameSite;
+  /** Relative lifetime in whole seconds for writes. Overrides `expires`; zero or negative expires the cookie. */
   maxAge?: number;
 };
 
+/** Cookies keyed by name. The last returned cookie for each name wins. */
 export type Cookies = Record<string, Cookie>;
 
+/** iOS Foundation store or default persistent WebKit store. */
 export type IOSCookieStore = 'foundation' | 'webKit';
 
+/** A store invalidation. Read the store again to obtain the current cookies. */
 export type CookieChangeEvent = {
+  /** The iOS store that changed. Notifications may be coalesced. */
   iosCookieStore: IOSCookieStore;
 };
 
+/** A per-profile failure from `deleteAllProfiles()`. */
 export type ProfileDeletionFailure = {
+  /** Name of the profile whose deletion failed. */
   profile: string;
+  /** Error code for this deletion attempt. */
   code: string;
+  /** Diagnostic message. */
   message: string;
 };
 
+/** Results of attempting to delete every named Android WebView profile. */
 export type DeleteAllProfilesResult = {
+  /** Profile names whose deletions AndroidX accepted. Disk cleanup may still be running. */
   deleted: ReadonlyArray<string>;
+  /** Attempts that failed. The default profile is excluded from both arrays. */
   failed: ReadonlyArray<ProfileDeletionFailure>;
 };
 
+/**
+ * Restricts reads and cleanup to cookies matching all supplied fields.
+ * At least one field is required. On Android, attribute filters require
+ * `GET_COOKIE_INFO`; reads filtered by name alone also work without it.
+ * Android cleanup requires `GET_COOKIE_INFO` for every filter.
+ */
 export type CookieFilter = {
   /** Match the exact cookie name when provided. */
   name?: string;
-  /** Match the stored cookie domain when provided. */
+  /** Match the stored domain, ignoring case and one leading dot. Both host-only and domain cookies can match. */
   domain?: string;
-  /** Match the stored cookie path when provided. */
+  /** Match the exact stored cookie path, which must start with `/`. */
   path?: string;
-  /** Match the cookie's `Secure` attribute when provided. */
+  /** Match the stored `Secure` attribute. `false` selects cookies without it. */
   secure?: boolean;
 };
 
