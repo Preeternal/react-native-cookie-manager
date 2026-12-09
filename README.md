@@ -68,7 +68,7 @@ or native dependencies, refresh the integration before building:
 npx react-native spm update --yes
 ```
 
-With React Native `0.88.1`, apps that permanently adopt SwiftPM must commit the
+With React Native `0.88`, apps that permanently adopt SwiftPM must commit the
 migrated Xcode project, its `.spm-injected.json` marker and the generated
 `ios/ReactNativeSPM/` directory. That directory contains required build settings
 and scripts; the packages under `ios/build/` are disposable build artifacts.
@@ -231,7 +231,7 @@ await CookieManager.removeSessionCookies({ iosCookieStore: 'webKit' });
 
 ### Android profiles and deletion
 
-Use `profile` with a `react-native-webview` version that supports `<WebView profile={name} />` on Android. CookieManager and the WebView must use the same name. The installed System WebView must support `MULTI_PROFILE`; an explicit profile request rejects with `not_supported` otherwise. Omitting `profile` or passing an empty string selects the default profile. iOS ignores the option.
+Use `profile` with a `react-native-webview` version that supports `<WebView profile={name} />` on Android. CookieManager and the WebView must use the same name. The installed System WebView must support `MULTI_PROFILE`; an explicit profile request rejects with `not_supported` otherwise. A cookie-store operation on a named profile creates it if it does not yet exist, including on reads. Omitting `profile` or passing an empty string selects the default profile. iOS ignores the option.
 
 Use named profiles for isolated WebView sessions, such as separate accounts inside WebViews. For a shared WebView + native networking cookie session, keep the default profile. Fetch/Axios use the default Android cookie store, including when called through TanStack Query or RTK Query; existing cookies are not copied into a named profile.
 
@@ -419,7 +419,7 @@ For profile deletion results, unmounting requirements, and retries after a cold 
 
 On Android, `clearByName()` relies on `GET_COOKIE_INFO` support in the device's Android System WebView provider. It rejects with `not_supported` on devices with an older provider. The method clears every same-name domain/path variant visible to the supplied URL. A cookie restricted to `/account` is not visible from a `/` URL, so use a matching path (and multiple calls for unrelated paths). On iOS, the method clears same-domain variants across all paths in the selected store.
 
-`clearCookies()` is the filter form for broader or narrower cleanup. Use a complete `name` + `domain` + `path` filter when the cleanup must target one cookie scope. Use a partial filter deliberately: iOS can remove every matching cookie in the selected store, while Android only affects matching cookies visible to the supplied URL. The `secure` field matches the cookie's `Secure` attribute.
+`clearCookies()` is the filter form for broader or narrower cleanup. Use `name`, `domain`, and `path` to narrow the scope. Domain matching ignores case and a leading dot, so a filter can match both a host-only cookie and a domain cookie with the same name and path. Use a partial filter deliberately: iOS can remove every matching cookie in the selected store, while Android only affects matching cookies visible to the supplied URL. The `secure` field matches the cookie's `Secure` attribute.
 
 The filter does not include a partition key. For `Partitioned` cookies, a URL alone may not identify the same partition context as the WebView request that created the cookie. Do not treat a successful cleanup as proof that every partitioned copy was removed; use the same WebView context or server-side logout when partition-aware cleanup is required.
 
@@ -614,7 +614,7 @@ The library intentionally does not maintain a separate cookie backup or silently
 ## Examples
 
 - [`example/`](example/) is the Android example and supports both CocoaPods and
-  React Native 0.88.1 SwiftPM builds on iOS.
+  React Native 0.88.2 SwiftPM builds on iOS.
 
 The app demonstrates store selection, iOS invalidations, stable errors,
 structured validation, native smoke checks, and persistence across an app

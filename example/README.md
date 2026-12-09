@@ -1,6 +1,6 @@
 # Cookie Manager Example App
 
-This React Native 0.88.1 app exercises the local workspace package on Android
+This React Native 0.88.2 app exercises the local workspace package on Android
 and iOS. The same iOS example supports both CocoaPods and React Native's
 experimental Swift Package Manager integration.
 
@@ -23,7 +23,7 @@ cd ..
 
 ### Swift Package Manager
 
-The same example supports both CocoaPods and React Native 0.88.1's experimental
+The same example supports both CocoaPods and React Native 0.88.2's experimental
 Swift Package Manager integration. Run the `yarn example ...` commands below
 from the repository root, after installing the dependencies described above.
 
