@@ -31,7 +31,9 @@ RCT_EXPORT_METHOD(request:(NSString *)url
   config.websiteDataStore = WKWebsiteDataStore.defaultDataStore;
   self.webView = [[WKWebView alloc] initWithFrame:CGRectZero configuration:config];
   self.webView.navigationDelegate = self;
-  [self.webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]]];
+  [self.webView loadRequest:[NSURLRequest requestWithURL:[NSURL URLWithString:url]
+                                          cachePolicy:NSURLRequestReloadIgnoringLocalCacheData
+                                      timeoutInterval:15]];
 }
 
 - (void)webView:(WKWebView *)webView didFinishNavigation:(WKNavigation *)navigation {

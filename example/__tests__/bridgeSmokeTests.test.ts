@@ -1,5 +1,6 @@
 import { beforeEach, expect, jest, test } from '@jest/globals';
 import CookieManager, {
+  isCookieManagerError,
   type Cookie,
   type CookieReadOptions,
 } from '@preeternal/react-native-cookie-manager';
@@ -17,16 +18,18 @@ jest.mock('@preeternal/react-native-cookie-manager', () => ({
     getAllAsArray: jest.fn(),
     clearCookies: jest.fn(),
     clearByName: jest.fn(),
+    clearAll: jest.fn(),
+    removeSessionCookies: jest.fn(),
   },
 }));
 
 const host = {
   getConstants: () => ({
-    mode: 'prepare',
+    mode: 'cold-set',
     url: 'http://localhost/',
     value: 'test',
   }),
-  request: async () => JSON.stringify({ cookie: 'cm_bridge_persistent=test' }),
+  request: jest.fn<() => Promise<string>>(),
   diagnostics: async () => ({ lateCallbackDelivered: false, settlements: 0 }),
 };
 
@@ -55,11 +58,15 @@ const read = (
 };
 
 beforeEach(() => {
+  jest.clearAllMocks();
   stored = new Map();
   ignoredMethod = undefined;
   ignoreOnlyPath = false;
   jest.mocked(CookieManager.set).mockImplementation(async (_url, cookie) => {
-    stored.set(`${cookie.name}:${cookie.path}`, cookie);
+    stored.set(`${cookie.name}:${cookie.path}`, {
+      ...cookie,
+      expires: new Date(Date.now() + 3600_000).toISOString(),
+    });
     return true;
   });
   jest
@@ -105,14 +112,127 @@ beforeEach(() => {
       }
       return true;
     });
+  jest.mocked(CookieManager.clearAll).mockImplementation(async () => {
+    stored.clear();
+    return true;
+  });
+  host.request.mockImplementation(async () =>
+    JSON.stringify({
+      cookie: [...stored.values()]
+        .map((cookie) => `${cookie.name}=${cookie.value}`)
+        .join('; '),
+    })
+  );
 });
 
-test('bridge smoke accepts filtering and leaves the restart fixture intact', async () => {
-  await expect(runBridgeSmoke(host)).resolves.toBeUndefined();
-  expect([...stored.values()]).toEqual([
-    { name: 'cm_bridge_persistent', value: 'test', path: '/', maxAge: 3600 },
-  ]);
+test.each(['cold-set', 'cold-get'])(
+  '%s checks its first operation, WebView visibility and cleanup without a restart fixture',
+  async (mode) => {
+    await expect(
+      runBridgeSmoke({
+        ...host,
+        getConstants: () => ({ ...host.getConstants(), mode }),
+      })
+    ).resolves.toBeUndefined();
+    const firstSet = jest.mocked(CookieManager.set).mock
+      .invocationCallOrder[0]!;
+    const firstGet = jest.mocked(CookieManager.get).mock
+      .invocationCallOrder[0]!;
+    expect(firstSet < firstGet).toBe(mode === 'cold-set');
+    expect(host.request).toHaveBeenCalledTimes(2);
+    expect(stored.size).toBe(0);
+  }
+);
+
+test('cold-get rejects unexpected data in a fresh installation', async () => {
+  jest.mocked(CookieManager.get).mockResolvedValueOnce({
+    stale: { name: 'stale', value: 'previous-run' },
+  });
+  await expect(
+    runBridgeSmoke({
+      ...host,
+      getConstants: () => ({ ...host.getConstants(), mode: 'cold-get' }),
+    })
+  ).rejects.toThrow('Cold read of a fresh store was not empty');
+  expect(CookieManager.set).not.toHaveBeenCalled();
 });
+
+test('smoke rejects a maxAge cookie that became a session cookie', async () => {
+  jest.mocked(CookieManager.get).mockResolvedValueOnce({
+    cm_bridge_persistent: { name: 'cm_bridge_persistent', value: 'test' },
+  });
+  await expect(runBridgeSmoke(host)).rejects.toThrow('future expiry');
+});
+
+test('smoke rejects a WebView request missing the written cookie', async () => {
+  host.request.mockResolvedValueOnce(JSON.stringify({ cookie: '' }));
+  await expect(runBridgeSmoke(host)).rejects.toThrow('request missed cookie');
+});
+
+test('smoke rejects stale WebView cookies after successful API deletion', async () => {
+  host.request.mockResolvedValue(
+    JSON.stringify({ cookie: 'cm_bridge_persistent=test' })
+  );
+  await expect(runBridgeSmoke(host)).rejects.toThrow(
+    'retained a deleted cookie'
+  );
+});
+
+test('smoke rejects clearByName that leaves the cookie in the store', async () => {
+  jest
+    .mocked(CookieManager.clearByName)
+    .mockImplementation(async (_url, name) => {
+      if (name.endsWith('_decoy')) stored.delete(`${name}:/`);
+      return true;
+    });
+  await expect(runBridgeSmoke(host)).rejects.toThrow(
+    'Cookie remained after clearByName'
+  );
+});
+
+test('smoke rejects clearAll that leaves the cookie in the store', async () => {
+  jest.mocked(CookieManager.clearAll).mockResolvedValue(true);
+  await expect(runBridgeSmoke(host)).rejects.toThrow(
+    'Cookie remained after clearAll'
+  );
+});
+
+test.each(['timeout-set', 'timeout-read', 'timeout-delete'])(
+  '%s initializes WebKit before testing timeout and late callback handling',
+  async (mode) => {
+    const error = {
+      code: 'storage_error',
+      message: 'WebKit did not answer the injected operation',
+    };
+    jest.mocked(isCookieManagerError).mockReturnValue(true);
+    if (mode === 'timeout-set') {
+      jest.mocked(CookieManager.set).mockRejectedValueOnce(error);
+    } else {
+      jest
+        .mocked(CookieManager.removeSessionCookies)
+        .mockRejectedValueOnce(error);
+    }
+    await expect(
+      runBridgeSmoke({
+        ...host,
+        getConstants: () => ({ ...host.getConstants(), mode }),
+        diagnostics: async () => ({
+          lateCallbackDelivered: true,
+          settlements: 1,
+        }),
+      })
+    ).resolves.toBeUndefined();
+    const warmup =
+      mode === 'timeout-set' ? CookieManager.getAll : CookieManager.set;
+    const operation =
+      mode === 'timeout-set'
+        ? CookieManager.set
+        : CookieManager.removeSessionCookies;
+    expect(jest.mocked(warmup).mock.invocationCallOrder[0]).toBeLessThan(
+      jest.mocked(operation).mock.invocationCallOrder[0]!
+    );
+  }
+);
 
 const methods: ReadMethod[] = [
   'get',

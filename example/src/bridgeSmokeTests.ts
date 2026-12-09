@@ -95,12 +95,21 @@ export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
     }
     return;
   }
-  if (mode === 'prepare') {
-    // The first WebKit operation in this process: no App, refresh or observers.
+  if (mode === 'cold-set' || mode === 'cold-get') {
+    if (mode === 'cold-get') {
+      // Each mode has a fresh app container. Read must initialize WebKit too.
+      assert(
+        Object.keys(await CookieManager.get(url, options)).length === 0,
+        'Cold read of a fresh store was not empty'
+      );
+    }
+    // In cold-set this is the first WebKit operation: no refresh or observers.
     assert(await CookieManager.set(url, cookie, options), 'Cold set failed');
+    const storedCookie = (await CookieManager.get(url, options))[name];
+    assert(storedCookie?.value === value, 'Read after set failed');
     assert(
-      (await CookieManager.get(url, options))[name]?.value === value,
-      'Cold read failed'
+      Date.parse(storedCookie.expires ?? '') > Date.now(),
+      'maxAge cookie did not retain a future expiry'
     );
     const decoyName = `${name}_decoy`;
     const scopedURL = `${url}account/profile`;
@@ -233,7 +242,7 @@ export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
       (await CookieManager.getAllAsArray(missingOptions)).length === 0,
       'Missing-name getAllAsArray was not empty'
     );
-    // Keep only the original persistent cookie for the restart phase.
+    // Keep only the root cookie for the first real WebView request.
     await CookieManager.clearCookies(
       scopedURL,
       { name, path: '/account' },
@@ -245,13 +254,8 @@ export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
       response.cookie.includes(`${name}=${value}`),
       'First WKWebView request missed cookie'
     );
-    return; // Keep the persistent cookie for a fresh process.
-  }
-  if (mode === 'verify') {
-    assert(
-      (await CookieManager.get(url, options))[name]?.value === value,
-      'Cookie missing after restart'
-    );
+    // Check mutations in the same process. WebKit does not promise to persist
+    // cookies to disk before an immediate simctl terminate.
     assert(
       await CookieManager.clearByName(url, name, options),
       'Scoped cleanup failed'
@@ -259,6 +263,13 @@ export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
     assert(
       !(await CookieManager.get(url, options))[name],
       'Cookie remained after clearByName'
+    );
+    const afterDeletion = JSON.parse(await host.request(url)) as {
+      cookie: string;
+    };
+    assert(
+      afterDeletion.cookie === '',
+      'WKWebView request retained a deleted cookie'
     );
     await CookieManager.set(url, cookie, options);
     await CookieManager.clearAll(options);
@@ -270,9 +281,14 @@ export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
   }
 
   let operation: () => Promise<unknown>;
+  // Cold startup is covered separately. Initialize the real store through a
+  // different operation so the injected timeout tests callback handling rather
+  // than the simulator's WebKit process startup speed.
   if (mode === 'timeout-set') {
+    await CookieManager.getAll(options);
     operation = () => CookieManager.set(url, cookie, options);
   } else if (mode === 'timeout-read') {
+    await CookieManager.set(url, cookie, options);
     operation = () => CookieManager.removeSessionCookies(options);
   } else if (mode === 'timeout-delete') {
     await CookieManager.set(
