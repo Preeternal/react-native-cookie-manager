@@ -1,11 +1,32 @@
 # Releases
 
-## Unreleased
+## v7.2.0 (Unreleased) — Cross-store cookie copying and scope filtering
+
+Rebuild the native app before using the new APIs.
+
+### Added
+
+- Added `copyCookies(url, options)` for one-time, filtered copies between
+  Foundation and WebKit on iOS or WebView profiles on Android. Configure both
+  platforms in one call. Android requires `MULTI_PROFILE` and `GET_COOKIE_INFO`.
+  Matching destination cookies are replaced. The source is preserved.
+- Added `hostOnly` to `CookieFilter` for reads, copies and `clearCookies()`. Use `true`
+  for cookies limited to the exact host or `false` for cookies shared with
+  subdomains. Omit it to match both. Android requires `GET_COOKIE_INFO`.
 
 ### Fixed
 
+- Android `getFromResponse()` now rejects with `storage_error` if WebView
+  rejects a cookie or times out during a redirect or the final response.
+  Accepted cookies may remain stored.
 - Fixed CocoaPods Git source resolution by using the `v<version>` tag format
   used by the project's releases.
+
+### Tests
+
+- Covered cross-store copies, cookie scope and Android response writes.
+- CI now checks TypeScript compatibility and JavaScript exports against the
+  latest stable release.
 
 ---
 

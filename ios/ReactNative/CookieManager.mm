@@ -16,6 +16,12 @@
          profile:(NSString *)profile
         resolve:(RCTPromiseResolveBlock)resolve
          reject:(RCTPromiseRejectBlock)reject;
+- (void)copyCookies:(NSString *)url
+             source:(NSString *)source
+        destination:(NSString *)destination
+             filter:(NSDictionary *)filter
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject;
 - (void)setMany:(NSString *)url
         cookies:(NSArray *)cookies
       useWebKit:(BOOL)useWebKit
@@ -357,6 +363,9 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
   if (filter.path() != nil) {
     dict[@"path"] = filter.path();
   }
+  if (filter.hostOnly().has_value()) {
+    dict[@"hostOnly"] = @(filter.hostOnly().value());
+  }
   if (filter.secure().has_value()) {
     dict[@"secure"] = @(filter.secure().value());
   }
@@ -420,6 +429,21 @@ static NSDictionary *_Nonnull CookieManagerPropsFromSpecFilter(JS::NativeCookieM
                       profile:profile
                       resolve:resolve
                        reject:reject];
+}
+
+- (void)copyCookies:(NSString *)url
+             source:(NSString *)source
+        destination:(NSString *)destination
+             filter:(JS::NativeCookieManager::CookieFilter &)filter
+            resolve:(RCTPromiseResolveBlock)resolve
+             reject:(RCTPromiseRejectBlock)reject
+{
+  [_impl copyCookies:url
+              source:source
+         destination:destination
+              filter:CookieManagerPropsFromSpecFilter(filter)
+             resolve:resolve
+              reject:reject];
 }
 
 - (void)getCookies:(NSString *)url

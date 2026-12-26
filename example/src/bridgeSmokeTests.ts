@@ -26,6 +26,75 @@ const assert: (condition: unknown, message: string) => asserts condition = (
 export async function runBridgeSmoke(host: SmokeHost): Promise<void> {
   const { mode, url, value } = host.getConstants();
   const cookie = { name, value, path: '/', maxAge: 3600 };
+  if (mode === 'copy-cookies') {
+    const ios = { from: 'foundation', to: 'webKit' } as const;
+    const other = 'cm_copy_excluded';
+    await CookieManager.setMany(url, [
+      { ...cookie, httpOnly: true },
+      { ...cookie, path: '/private' },
+      { ...cookie, name: other },
+    ]);
+    const excluded = await CookieManager.copyCookies(url, {
+      ios,
+      filter: { name, hostOnly: false },
+    });
+    assert(excluded.copied === 0, 'Domain filter included a host-only cookie');
+    const result = await CookieManager.copyCookies(url, {
+      ios,
+      filter: { name, hostOnly: true },
+    });
+    assert(result.copied === 1, 'Copy must use the URL and filter');
+    const stored = await CookieManager.getAllAsArray(options);
+    assert(
+      stored.filter((c) => c.name === name).length === 1 &&
+        stored.some(
+          (c) => c.name === name && c.httpOnly && c.value === value
+        ) &&
+        !stored.some((c) => c.name === other),
+      'Incorrect WebKit selection'
+    );
+    const request = JSON.parse(await host.request(url)) as { cookie: string };
+    assert(
+      request.cookie.includes(name + '=' + value),
+      'Missing copied cookie on first request'
+    );
+    await CookieManager.set(url, { ...cookie, value: 'replacement' });
+    const reverse = await CookieManager.copyCookies(url, {
+      ios: { from: 'webKit', to: 'foundation', filter: { name } },
+    });
+    assert(
+      reverse.copied === 1 &&
+        (await CookieManager.get(url))[name]?.value === value,
+      'Reverse copy did not replace the destination'
+    );
+    assert(
+      (await CookieManager.get(url, options))[name]?.value === value,
+      'Source was changed'
+    );
+    assert(
+      (
+        await CookieManager.copyCookies(url, {
+          ios,
+          filter: { name: 'absent' },
+        })
+      ).copied === 0,
+      'Empty selection must report zero'
+    );
+    await CookieManager.clearCookies(url, { name, hostOnly: false }, options);
+    assert(
+      (
+        await CookieManager.get(url, { ...options, filter: { hostOnly: true } })
+      )[name]?.value === value,
+      'Domain cleanup removed a host-only cookie'
+    );
+    await CookieManager.clearCookies(url, { name, hostOnly: true }, options);
+    assert(
+      !(await CookieManager.get(url, options))[name],
+      'Host-only cleanup failed'
+    );
+    await CookieManager.clearAllStores();
+    return;
+  }
   if (mode === 'clear-both') {
     const stores = ['foundation', 'webKit'] as const;
     const filter = { name, path: '/account' };

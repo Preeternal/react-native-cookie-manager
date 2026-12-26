@@ -135,3 +135,16 @@ When you're sending a pull request:
 - Review the documentation to make sure it looks good.
 - Follow the pull request template when opening a pull request.
 - For pull requests that change the API or implementation, discuss with maintainers first by opening an issue.
+
+## Consumer compatibility
+
+Run `git fetch --tags`, `yarn prepare`, then `yarn check:consumers`.
+The CI package build runs the same check. It uses the highest stable
+`vX.Y.Z` tag's TypeScript source as the baseline and reads the current
+package's root declarations and JavaScript from the build. Existing calls
+must remain valid. Exported types are checked in both directions because
+consumers may supply and receive them. Review union changes carefully.
+The check also verifies named runtime exports and default API method names.
+It does not exercise native behavior or verify npm tarball contents.
+
+Run `node --test scripts/consumer-contract.test.mjs` to test the checker.

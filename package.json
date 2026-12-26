@@ -45,6 +45,7 @@
     "test:example": "yarn workspace @preeternal/react-native-cookie-manager-example test --runInBand --no-watchman",
     "release": "release-it --only-version",
     "lint": "eslint \"**/*.{js,mjs,ts,tsx}\"",
+    "check:consumers": "node scripts/consumer-contract.mjs",
     "test:plugin": "node --test app.plugin.test.js"
   },
   "keywords": [

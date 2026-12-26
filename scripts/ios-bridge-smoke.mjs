@@ -82,6 +82,7 @@ try {
   for (const [mode, fault] of [
     ['cold-set', ''],
     ['cold-get', ''],
+    ['copy-cookies', ''],
     ['clear-both', ''],
     ['batch-validation', ''],
     ['timeout-set', 'setCookie'],

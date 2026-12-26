@@ -38,6 +38,59 @@ class CookieManagerProfileTest {
   }
 
   @Test
+  fun copyPreservesHostOnlyScopeOnWebView() {
+    assumeTrue(WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO))
+    val profile = "scope-" + System.nanoTime()
+    val name = "scope_" + System.nanoTime()
+    val write = RecordingPromise()
+    onMain {
+      module.setFromResponse(TEST_URL, "$name=only; Path=/; Secure; HttpOnly; SameSite=Strict", null, write)
+    }
+    assertEquals(true, write.await())
+    val result = RecordingPromise()
+    onMain {
+      module.copyCookies(TEST_URL, "", profile,
+        JavaOnlyMap.of("name", name, "hostOnly", true, "secure", true), result)
+    }
+    assertEquals(1, (result.await() as Number).toInt())
+    val copied = getCookies(profile).getMap(name)!!
+    assertEquals("only", copied.getString("value"))
+    assertTrue(copied.getBoolean("httpOnly"))
+    assertTrue(copied.getBoolean("secure"))
+    assertEquals("strict", copied.getString("sameSite"))
+    val child = RecordingPromise()
+    onMain {
+      module.getCookies("https://child.cookie-profile.example.com/", false, false, profile, JavaOnlyMap(), child)
+    }
+    assertFalse((child.await() as ReadableMap).hasKey(name))
+  }
+
+  @Test
+  fun copiesSelectedCookiesBetweenDefaultAndNamedProfiles() {
+    assumeTrue(WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO))
+    val a = "copy-a-" + System.nanoTime()
+    val b = "copy-b-" + System.nanoTime()
+    val name = "copy_" + System.nanoTime()
+    fun copy(from: String, to: String, key: String): Int {
+      val result = RecordingPromise()
+      onMain { module.copyCookies(TEST_URL, from, to, JavaOnlyMap.of("name", key), result) }
+      return (result.await() as Number).toInt()
+    }
+    setCookie(null, name, "original")
+    setCookie(null, name + "_ignored", "skip")
+    assertEquals(1, copy("", a, name))
+    assertCookieAbsent(a, name + "_ignored")
+    assertCookieValue(a, name, "original")
+    assertEquals(1, copy(a, b, name))
+    assertCookieValue(b, name, "original")
+    setCookie(b, name, "changed")
+    assertEquals(1, copy(b, "", name))
+    assertCookieValue(null, name, "changed")
+    assertCookieValue(a, name, "original")
+    assertEquals(0, copy(a, "", name + "_missing"))
+  }
+
+  @Test
   fun namedProfilesAreIsolatedAndClearAllStoresCleansEveryProfile() {
     val suffix = System.nanoTime()
     val profileA = "ci-profile-a-$suffix"

@@ -64,12 +64,20 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Setup
         uses: ./.github/actions/setup
 
       - name: Build package
         run: yarn prepare
+
+      - name: Test consumer compatibility checks
+        run: node --test scripts/consumer-contract.test.mjs
+
+      - name: Check package against the latest stable release
+        run: yarn check:consumers
 
   expo-prebuild:
     runs-on: ubuntu-latest
@@ -569,7 +577,7 @@ jobs:
             exit 1
           fi
 
-      - name: Test cold start and storage errors through the JS TurboModule
+      - name: Test iOS cookie operations through the JS TurboModule
         if: ${{ !cancelled() && steps.build_pods.outcome == 'success' }}
         timeout-minutes: 15
         run: node scripts/ios-bridge-smoke.mjs

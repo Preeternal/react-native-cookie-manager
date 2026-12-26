@@ -184,6 +184,7 @@ await CookieManager.clearByName('https://example.com', 'session');
 // to which the cookies apply: a root URL cannot find /account cookies.
 await CookieManager.clearCookies('https://example.com/account', {
   domain: 'example.com',
+  hostOnly: true, // Remove only cookies limited to example.com.
   path: '/account',
 });
 
@@ -234,6 +235,36 @@ await CookieManager.removeSessionCookies({ iosCookieStore: 'both' }); // explici
 // iOS: limit session cleanup to one store when needed
 await CookieManager.removeSessionCookies({ iosCookieStore: 'webKit' });
 ```
+
+### Copy cookies between stores
+
+After native sign-in, copy just the session needed by the first WebView request. Use the actual destination URL so the path matches. Cookie values stay in native code.
+
+```ts
+const { copied } = await CookieManager.copyCookies('https://example.com/account', {
+  ios: { from: 'foundation', to: 'webKit' },
+  android: { from: 'default', to: { profile: 'work' } },
+  filter: { name: 'session', secure: true, hostOnly: true },
+});
+```
+
+Supply at least one platform. Only the current platform runs. An omitted platform or an empty selection resolves to `{ copied: 0 }`. Use one shared filter or put filters inside the platform sections. Combining both forms rejects with `invalid_cookie`. Each route without a filter copies **all cookies matching the URL**, including HttpOnly cookies.
+
+```ts
+await CookieManager.copyCookies(url, {
+  ios: { from: 'webKit', to: 'foundation', filter: { name: 'web_session' } },
+  android: {
+    from: { profile: 'work' },
+    to: { profile: 'review' },
+    filter: { name: 'app_session' },
+  },
+});
+```
+
+- **iOS** uses Foundation and the default persistent WebKit store. Disable WebView's `sharedCookiesEnabled` for selective copying, since it can independently copy other cookies.
+- **Android** requires `MULTI_PROFILE` and `GET_COOKIE_INFO`. Use `'default'` or `{ profile: 'name' }` with distinct endpoints. Named profiles are created on access. Copying into `'default'` can replace the session used by Fetch/Axios.
+- **Result** counts completed writes, including replacements. The source and unrelated destination cookies remain intact. Changes and deletions do not propagate. Android flushes once after writing. A `storage_error` can leave earlier writes in place.
+- **Partitioned cookies** require context that native stores may omit. Avoid copying them. A detectable partition marker rejects the selection with `not_supported` before writing. A successful copy does not guarantee that a WebView will send a cookie in a particular request context.
 
 ### Android profiles and deletion
 
@@ -394,6 +425,7 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | ---------------------------------------------------------------------- | ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **`addCookieChangeListener(listener)`**: `EventSubscription`           | iOS          | Subscribes to invalidations from Foundation and the WebKit store. Native observers are shared across JS subscribers and stop after the last subscription is removed. Android throws `not_supported`. |
 | **`set(url, cookie, options?)`**: `Promise<boolean>`                   | iOS, Android | Validates and stores a cookie. On Android, `{ profile: name }` targets the same named profile as `<WebView profile={name} />`.                                                                       |
+| **`copyCookies(url, options)`**: `Promise<CookieCopyResult>` | iOS, Android | [Copy URL-matching cookies](#copy-cookies-between-stores) between iOS stores or Android profiles. |
 | **`setMany(url, cookies, options?)`**: `Promise<boolean>`               | iOS, Android | Validates the complete array before writing, stores cookies in input order, and resolves after all native writes complete. A later failure may leave earlier cookies stored and reports its index/name diagnostically. |
 | **`get(url, options?)`**: `Promise<Cookies>`                           | iOS, Android | Reads matching cookies, applies the optional `filter`, then collapses duplicate names.                                                                                                               |
 | **`getAsArray(url, options?)`**: `Promise<ReadonlyArray<Cookie>>`      | iOS, Android | Reads matching cookies without collapsing same-name variants, then applies the optional `filter`.                                                                                                    |
@@ -403,11 +435,11 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 | **`getAll(options?)`**: `Promise<Cookies>`                             | iOS          | Reads all cookies from the selected iOS store, then applies the optional `filter`.                                                                                                                   |
 | **`getAllAsArray(options?)`**: `Promise<ReadonlyArray<Cookie>>`        | iOS          | Reads the selected iOS store without collapsing names, then applies the optional `filter`.                                                                                                           |
 | **`clearByName(url, name, options?)`**: `Promise<boolean>`             | iOS, Android | Clears same-name cookies from the selected iOS store or Android profile.                                                                                                                             |
-| **`clearCookies(url, filter, options?)`**: `Promise<void>`             | iOS, Android | Clears cookies matching optional `name`, `domain`, `path`, and `secure` fields. On iOS, `iosCookieStore: 'both'` targets Foundation and default WebKit.                                          |
+| **`clearCookies(url, filter, options?)`**: `Promise<void>`             | iOS, Android | Clears cookies matching optional `name`, `domain`, `hostOnly`, `path`, and `secure` fields. On iOS, `iosCookieStore: 'both'` targets Foundation and default WebKit.                                          |
 | **`flush(options?)`**: `Promise<void>`                                 | iOS, Android | Explicit Android persistence barrier for the selected profile or default store. Mutations already flush automatically; this method is a no-op on iOS.                                                |
 | **`removeSessionCookies(options?)`**: `Promise<boolean>`               | iOS, Android | Removes session cookies from the selected Android profile or default store; includes both iOS stores by default.                                                                                     |
 | **`setFromResponse(url, cookieHeader, options?)`**: `Promise<boolean>` | iOS, Android | Imports one raw `Set-Cookie` header value; `{ profile }` selects the Android profile.                                                                                                                |
-| **`getFromResponse(url, options?)`**: `Promise<Cookies>`               | iOS, Android | Deprecated compatibility GET using the selected Android profile or iOS Foundation store. Returns final-response cookies; calling it after another request makes a second request.                    |
+| **`getFromResponse(url, options?)`**: `Promise<Cookies>`               | iOS, Android | Deprecated compatibility GET. Android rejects with `storage_error` if WebView rejects a redirect or final-response cookie, or its callback times out. Earlier writes may persist. Uses the selected Android profile or iOS Foundation store. Returns final-response cookies; calling it after another request makes a second request.                    |
 | **`deleteProfile(profile)`**: `Promise<boolean>`                       | Android      | Deletes one named profile and its profile-scoped data. The profile's WebViews must be unmounted first.                                                                                               |
 | **`deleteAllProfiles()`**: `Promise<DeleteAllProfilesResult>`          | Android      | Attempts every named profile and reports `deleted` and per-profile `failed` results. The default profile is preserved.                                                                               |
 
@@ -415,13 +447,17 @@ Legacy method names and positional boolean overloads remain source-compatible wi
 
 `clearAll()` resolves to `true` after successful completion on iOS. On Android, it resolves to `true` if it removed any cookies and `false` otherwise. `clearAllStores()` resolves to `true` on both platforms after successful completion, even if all targeted stores were empty. `clearByName()` and `removeSessionCookies()` resolve to `true` if they removed any cookies and `false` if none matched. `clearCookies()` resolves without a value, including when none matched.
 
-`clearCookies(url, filter, options?)` accepts any non-empty combination of `name`, `domain`, `path`, and `secure`. A field that is not provided does not restrict the search: `{ domain: 'example.com' }` means any cookie name and any path for that domain. An empty filter is rejected.
+`clearCookies(url, filter, options?)` accepts any non-empty combination of `name`, `domain`, `hostOnly`, `path`, and `secure`. A field that is not provided does not restrict the search: `{ domain: 'example.com' }` means any cookie name and any path for that domain. An empty filter is rejected.
 
-On iOS, `clearCookies()` searches across domains in each selected store. With `{ iosCookieStore: 'both' }`, it applies the same filter to Foundation and the default WebKit store and waits for both operations. If either operation fails, the Promise rejects with a native error. Cookies already removed from either store stay removed.
+**Deletion scope differs by platform.** On iOS, `clearCookies('https://example.com', { name: 'session' })` removes every `session` cookie in the selected store, even for other sites. Add `domain: 'example.com'` to limit deletion to that stored domain. Android first limits candidates to cookies visible at the supplied URL.
 
-Android WebView only exposes cookies applicable to the supplied `url`. Cookies from neighboring or unrelated domains remain untouched. Android requires `GET_COOKIE_INFO` to inspect filter metadata and rejects with `not_supported` when the installed provider lacks this feature.
+On iOS, `clearCookies()` with `{ iosCookieStore: 'both' }` applies the same filter to Foundation and the default WebKit store and waits for both operations. If either operation fails, the Promise rejects with a native error. Cookies already removed from either store stay removed.
 
-The same `CookieFilter` is available as `options.filter` on `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, and `getAllAsArray()`. Filtering happens after the method's normal URL/store selection, before duplicate-name collapsing or header construction. `name` and `path` compare exactly; `secure` compares the stored Secure attribute, including `false`; `domain` comparison ignores case and one leading dot. A filter never expands the method's URL or store scope: a URL matching both `/` and `/account` cookies still returns only `/account` with `{ filter: { path: '/account' } }`. On Android, a name-only filter works with legacy providers; filters using `domain`, `path`, or `secure` reject with `not_supported` unless the installed provider exposes `GET_COOKIE_INFO`. `getAll()` and `getAllAsArray()` remain unsupported on Android.
+Android requires `GET_COOKIE_INFO` to inspect filter metadata and rejects with `not_supported` when the installed provider lacks this feature.
+
+**Does the cookie cover subdomains?** With `domain: 'example.com'`, add `hostOnly: true` for cookies limited to example.com or `hostOnly: false` for cookies that also cover shop.example.com. Omit `hostOnly` to match both.
+
+The same `CookieFilter` is available as `options.filter` on `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, and `getAllAsArray()`. Filtering happens after the method's normal URL/store selection, before duplicate-name collapsing or header construction. `name` and `path` compare exactly; `secure` compares the stored Secure attribute, including `false`; `domain` comparison ignores case and one leading dot. A filter never expands the method's URL or store scope: a URL matching both `/` and `/account` cookies still returns only `/account` with `{ filter: { path: '/account' } }`. On Android, a name-only filter works with legacy providers; filters using `domain`, `hostOnly`, `path`, or `secure` reject with `not_supported` unless the installed provider exposes `GET_COOKIE_INFO`. `getAll()` and `getAllAsArray()` remain unsupported on Android.
 
 The deprecated positional `useWebKit` argument remains available throughout v7. On iOS, it selects one store. Replace `true` with `{ iosCookieStore: 'webKit' }` and `false` with `{ iosCookieStore: 'foundation' }` or omitted options.
 
@@ -614,7 +650,7 @@ The AndroidX WebKit dependency supplies the compatibility API at compile time; i
 
 A persistent cookie written with `{ iosCookieStore: 'webKit' }` uses WebKit's default persistent data store. The library keeps a lazy `WKWebView` on that store alive even before the app mounts a WebView. iOS controls when cookie data reaches disk; there is no public WebKit flush API or guarantee against immediate process termination.
 
-On a cold start, the library lazily creates a zero-size `WKWebView` backed by the default data store before WebKit callbacks. Therefore `set()`, `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, `getAllAsArray()`, `clearByName()`, `clearCookies()`, and `clearAll()` can be awaited before the app mounts its first WebView. A stalled WebKit callback rejects with `storage_error` after 15 seconds; a callback arriving later is ignored.
+On a cold start, the library lazily creates a zero-size `WKWebView` backed by the default data store before WebKit callbacks. Therefore `copyCookies()`, `set()`, `get()`, `getAsArray()`, `getCookieHeader()`, `getAll()`, `getAllAsArray()`, `clearByName()`, `clearCookies()`, and `clearAll()` can be awaited before the app mounts its first WebView. A stalled WebKit callback rejects with `storage_error` after 15 seconds; a callback arriving later is ignored.
 
 A timeout stops waiting; it does not cancel or roll back the native operation. A write or deletion may still take effect later. Reconcile the store before deciding whether to retry. Session cleanup also rejects with `storage_error` if WebKit reading or deletion times out; cookies already removed from either store are not restored.
 
@@ -624,7 +660,7 @@ Full cleanup with `clearAll({ iosCookieStore: 'webKit' })` or `clearAllStores()`
 
 If the app never creates a WebView, use the Foundation store instead by omitting options or selecting `{ iosCookieStore: 'foundation' }`.
 
-On Android, mutation methods automatically flush before their Promises resolve. Calling `flush()` immediately after awaiting `set()`, `setFromResponse()`, `getFromResponse()`, `clearByName()`, `clearCookies()`, `clearAll()`, `clearAllStores()`, or `removeSessionCookies()` is redundant. Pass `{ profile }` to `flush()` only when an external native operation changed that named profile.
+On Android, mutation methods automatically flush before their Promises resolve. Calling `flush()` immediately after awaiting `copyCookies()`, `set()`, `setFromResponse()`, `getFromResponse()`, `clearByName()`, `clearCookies()`, `clearAll()`, `clearAllStores()`, or `removeSessionCookies()` is redundant. Pass `{ profile }` to `flush()` only when an external native operation changed that named profile.
 
 Android operations do not change the app-wide `CookieManager.setAcceptCookie()` policy. This flag controls whether WebView instances send and accept cookies; it does not prevent direct cookie-store access. `set()` and `setFromResponse()` can still store or expire cookies while the flag is `false`, and report the native write result after flushing.
 

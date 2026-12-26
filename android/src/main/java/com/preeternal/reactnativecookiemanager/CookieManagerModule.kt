@@ -21,16 +21,13 @@ import java.lang.Exception
 import java.net.HttpCookie
 import java.net.HttpURLConnection
 import java.net.ProtocolException
-import java.net.SocketTimeoutException
 import java.net.URL
 import java.text.DateFormat
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
-import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
-import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicReference
@@ -70,6 +67,58 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
 
     addCookies(url, cookieString, cookieManager, promise)
+  }
+
+  override fun copyCookies(
+    url: String,
+    source: String,
+    destination: String,
+    filter: ReadableMap,
+    promise: Promise
+  ) {
+    val parsed = try {
+      URL(url)
+    } catch (_: Exception) {
+      null
+    }
+    if (parsed == null || !isHttpScheme(parsed.protocol) || parsed.host.isNullOrBlank()) {
+      promise.reject(CookieManagerErrorCode.INVALID_URL.value, INVALID_URL_MISSING_HTTP)
+      return
+    }
+    // Only the empty string denotes the default store at the JS/native boundary.
+    if (source == destination || listOf(source, destination).any {
+        it == Profile.DEFAULT_PROFILE_NAME || (it.isNotEmpty() && it.isBlank())
+      }
+    ) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, "Expected two distinct profiles")
+      return
+    }
+    val selection = try {
+      makeOptionalCookieFilter(filter)
+    } catch (error: Exception) {
+      promise.reject(CookieManagerErrorCode.INVALID_COOKIE.value, error)
+      return
+    }
+    try {
+      if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE) ||
+        !WebViewFeature.isFeatureSupported(WebViewFeature.GET_COOKIE_INFO)
+      ) {
+        promise.reject(CookieManagerErrorCode.NOT_SUPPORTED.value, "Copy requires MULTI_PROFILE and GET_COOKIE_INFO")
+        return
+      }
+      val origin = getCookieManager(source)
+      val items = prepareCookieCopy(parsed.host, CookieManagerCompat.getCookieInfo(origin, url), selection)
+      if (items.isEmpty()) {
+        promise.resolve(0)
+        return
+      }
+      val target = getCookieManager(destination)
+      addCookiesSequentially(url, items, target, promise, "copyCookies", items.size)
+    } catch (error: UnsupportedOperationException) {
+      promise.reject(CookieManagerErrorCode.NOT_SUPPORTED.value, error)
+    } catch (error: Exception) {
+      promise.reject(cookieManagerErrorCode(error, CookieManagerErrorCode.STORAGE_ERROR), error)
+    }
   }
 
   override fun setMany(
@@ -357,7 +406,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
         detailedReader = { CookieManagerCompat.getCookieInfo(cookieManager, url) }
       )
     } catch (e: Exception) {
-      promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
+      promise.reject(cookieManagerErrorCode(e, CookieManagerErrorCode.STORAGE_ERROR), e)
       return
     }
 
@@ -542,10 +591,13 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     url: String,
     cookies: List<CookieBatchWriteItem>,
     cookieManager: CookieManager,
-    promise: Promise
+    promise: Promise,
+    operation: String = "setMany",
+    successValue: Any = true
   ) {
     executeCookieBatch(
       items = cookies,
+      operation = operation,
       setter = { header, callback ->
         cookieManager.setCookie(url, header) { accepted ->
           callback(accepted == true)
@@ -563,7 +615,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
       },
       completion = { result ->
         result.fold(
-          onSuccess = { promise.resolve(true) },
+          onSuccess = { promise.resolve(successValue) },
           onFailure = { error ->
             promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, error)
           }
@@ -767,15 +819,12 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
           }
 
           val responseCookies = parseResponseCookies(setCookieHeaders, currentUrl)
-          reactApplicationContext.runOnUiQueueThread {
-            storeResponseCookies(
-              currentUrl,
-              setCookieHeaders,
-              responseCookies,
-              cookieManager,
-              shouldFlush = storedRedirectCookies || setCookieHeaders.isNotEmpty(),
-              promise = promise
-            )
+          storeResponseCookiesAndWait(currentUrl, setCookieHeaders, cookieManager)
+          val result = createResponseCookieList(responseCookies)
+          if (storedRedirectCookies || setCookieHeaders.isNotEmpty()) {
+            flushAndResolve(cookieManager, result, promise)
+          } else {
+            promise.resolve(result)
           }
           return
         } finally {
@@ -815,48 +864,14 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     headers: List<String>,
     cookieManager: CookieManager
   ) {
-    if (headers.isEmpty()) {
-      return
-    }
-
-    val completionLatch = CountDownLatch(headers.size)
-    val storeError = AtomicReference<Exception?>(null)
-
-    reactApplicationContext.runOnUiQueueThread {
-      try {
-        for (header in headers) {
-          try {
-            cookieManager.setCookie(url.toString(), header) {
-              completionLatch.countDown()
-            }
-          } catch (e: Exception) {
-            storeError.compareAndSet(null, e)
-            completionLatch.countDown()
-          }
-        }
-      } catch (e: Exception) {
-        storeError.compareAndSet(null, e)
-        while (completionLatch.count > 0) {
-          completionLatch.countDown()
-        }
+    awaitResponseCookieWrites(
+      headers,
+      FETCH_TIMEOUT_MILLISECONDS.toLong(),
+      dispatch = { task -> reactApplicationContext.runOnUiQueueThread { task() } },
+      write = { header, done ->
+        cookieManager.setCookie(url.toString(), header) { accepted -> done(accepted == true) }
       }
-    }
-
-    if (!completionLatch.await(FETCH_TIMEOUT_MILLISECONDS.toLong(), TimeUnit.MILLISECONDS)) {
-      val timeoutError = SocketTimeoutException("Timed out while storing redirect cookies")
-      throw CookieManagerException(
-        CookieManagerErrorCode.STORAGE_ERROR,
-        timeoutError.message ?: "Timed out while storing redirect cookies",
-        timeoutError
-      )
-    }
-    storeError.get()?.let { error ->
-      throw CookieManagerException(
-        CookieManagerErrorCode.STORAGE_ERROR,
-        error.message ?: "Unable to store response cookies",
-        error
-      )
-    }
+    )
   }
 
   private fun parseResponseCookies(headers: List<String>, responseUrl: URL): List<ResponseCookie> {
@@ -901,46 +916,6 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     }
 
     return parsedCookies
-  }
-
-  private fun storeResponseCookies(
-    responseUrl: URL,
-    headers: List<String>,
-    cookies: List<ResponseCookie>,
-    cookieManager: CookieManager,
-    shouldFlush: Boolean,
-    promise: Promise
-  ) {
-    val result = createResponseCookieList(cookies)
-    if (!shouldFlush) {
-      promise.resolve(result)
-      return
-    }
-
-    var settled = false
-    try {
-      if (headers.isEmpty()) {
-        flushAndResolve(cookieManager, result, promise)
-        return
-      }
-
-      var remaining = headers.size
-
-      for (header in headers) {
-        cookieManager.setCookie(responseUrl.toString(), header) {
-          remaining -= 1
-          if (remaining == 0 && !settled) {
-            settled = true
-            flushAndResolve(cookieManager, result, promise)
-          }
-        }
-      }
-    } catch (e: Exception) {
-      if (!settled) {
-        settled = true
-        promise.reject(CookieManagerErrorCode.STORAGE_ERROR.value, e)
-      }
-    }
   }
 
   private fun createResponseCookieList(cookies: List<ResponseCookie>): WritableMap {
@@ -1121,7 +1096,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
   }
 
   private fun makeCookieFilter(filter: ReadableMap): CookieFilter {
-    val knownFields = setOf("name", "domain", "path", "secure")
+    val knownFields = setOf("name", "domain", "path", "secure", "hostOnly")
     filter.toHashMap().keys.firstOrNull { it !in knownFields }?.let { unknownField ->
       throw IllegalArgumentException("Unknown cookie filter field: $unknownField")
     }
@@ -1141,22 +1116,21 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     } else {
       null
     }
-    val secure = if (filter.hasKey("secure") && !filter.isNull("secure")) {
-      filter.getBoolean("secure")
-    } else {
-      null
-    }
+    fun flag(key: String): Boolean? =
+      if (filter.hasKey(key) && !filter.isNull(key)) filter.getBoolean(key) else null
+    val secure = flag("secure")
+    val hostOnly = flag("hostOnly")
 
     if (name == "") throw IllegalArgumentException("Cookie filter name must not be empty")
     if (domain == "") throw IllegalArgumentException("Cookie filter domain must not be empty")
     if (path != null && !path.startsWith('/')) {
       throw IllegalArgumentException("Cookie filter path must start with \"/\"")
     }
-    if (name == null && domain == null && path == null && secure == null) {
+    if (name == null && domain == null && path == null && secure == null && hostOnly == null) {
       throw IllegalArgumentException("Cookie filter must contain at least one field")
     }
 
-    return CookieFilter(name = name, domain = domain, path = path, secure = secure)
+    return CookieFilter(name = name, domain = domain, path = path, secure = secure, hostOnly = hostOnly)
   }
 
   private fun makeOptionalCookieFilter(filter: ReadableMap?): CookieFilter? {
@@ -1270,7 +1244,7 @@ class CookieManagerModule(reactContext: ReactApplicationContext) :
     private const val CLEAR_COOKIES_NOT_SUPPORTED =
       "clearCookies requires GET_COOKIE_INFO support from the device's Android System WebView provider"
     private const val READ_FILTER_NOT_SUPPORTED =
-      "Cookie read filters for domain, path, or secure require GET_COOKIE_INFO support from the device's Android System WebView provider"
+      "Cookie read filters for domain, hostOnly, path, or secure require GET_COOKIE_INFO support from the device's Android System WebView provider"
     private const val PROFILE_NOT_SUPPORTED =
       "Android WebView profiles require MULTI_PROFILE support from the device's System WebView provider"
     private const val INVALID_PROFILE_NAME = "The Android WebView profile name must not be empty"

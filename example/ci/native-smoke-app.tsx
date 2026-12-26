@@ -17,7 +17,7 @@ const assert: (condition: unknown, message: string) => asserts condition = (
   }
 };
 
-async function runAndroidProfileSmoke(): Promise<void> {
+async function runAndroidProfileSmoke(hasAttributes: boolean): Promise<void> {
   const suffix = String(Date.now());
   const profileA = `ci-profile-a-${suffix}`;
   const profileB = `ci-profile-b-${suffix}`;
@@ -57,6 +57,38 @@ async function runAndroidProfileSmoke(): Promise<void> {
       ?.value === 'b',
     'Profile B cookie was not isolated'
   );
+
+  if (hasAttributes) {
+    const name = 'ci_copy_session';
+    await CookieManager.setFromResponse(
+      PROFILE_URL,
+      name + '=native; Path=/; Secure; HttpOnly'
+    );
+    const filter = { name, hostOnly: true, secure: true };
+    const result = await CookieManager.copyCookies(PROFILE_URL, {
+      ios: { from: 'foundation', to: 'webKit' },
+      android: { from: 'default', to: { profile: profileA } },
+      filter,
+    });
+    const target = await CookieManager.get(PROFILE_URL, {
+      profile: profileA,
+      filter,
+    });
+    assert(
+      result.copied === 1 &&
+        target[name]?.value === 'native' &&
+        target[name]?.httpOnly,
+      'Profile copy lost the session or its attributes'
+    );
+    await CookieManager.clearCookies(PROFILE_URL, filter, {
+      profile: profileA,
+    });
+    assert(
+      !(await CookieManager.get(PROFILE_URL, { profile: profileA }))[name] &&
+        (await CookieManager.get(PROFILE_URL))[name]?.value === 'native',
+      'Profile cleanup failed or affected the source'
+    );
+  }
 
   await CookieManager.clearAll({ profile: profileA });
   assert(
@@ -200,6 +232,7 @@ export default function App() {
           'Path-filter fixture must contain both paths and the decoy'
         );
 
+        let hasAttributes = true;
         try {
           const scopedOptions = {
             filter: { name: COOKIE_NAME, path: '/account' },
@@ -244,6 +277,7 @@ export default function App() {
           ) {
             throw error;
           }
+          hasAttributes = false;
           console.log(
             'CookieManager native smoke: attribute read filter unsupported by provider'
           );
@@ -261,7 +295,7 @@ export default function App() {
             })) === `${quotedName}="a=b"`,
             'Filtered header changed the quoted cookie value'
           );
-          await runAndroidProfileSmoke();
+          await runAndroidProfileSmoke(hasAttributes);
         }
 
         console.log('COOKIE_MANAGER_NATIVE_SMOKE=PASS');

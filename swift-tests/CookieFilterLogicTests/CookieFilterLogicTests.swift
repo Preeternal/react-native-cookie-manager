@@ -3,12 +3,25 @@ import XCTest
 @testable import CookieFilterLogic
 
 final class CookieFilterLogicTests: XCTestCase {
+  func testScopeBeforeDomainNormalization() {
+    let cookies = ["example.com", ".example.com"].map {
+      makeCookie(name: "sid", domain: $0, path: "/", secure: false)
+    }
+    for hostOnly in [true, false] {
+      let filter = CookieFilter(
+        name: "sid", domain: ".EXAMPLE.COM", path: "/", secure: false, hostOnly: hostOnly
+      )
+      XCTAssertEqual(cookies.filter(filter.matches).map(\.domain), [hostOnly ? "example.com" : ".example.com"])
+    }
+  }
+
   func testMatchesOnlyTheProvidedFields() {
     let filter = CookieFilter(
       name: "session",
       domain: "example.com",
       path: "/account",
-      secure: true
+      secure: true,
+      hostOnly: nil
     )
 
     XCTAssertTrue(
@@ -54,7 +67,7 @@ final class CookieFilterLogicTests: XCTestCase {
   }
 
   func testOmittedFieldsMatchAnyValue() {
-    let filter = CookieFilter(name: nil, domain: "example.com", path: nil, secure: nil)
+    let filter = CookieFilter(name: nil, domain: "example.com", path: nil, secure: nil, hostOnly: nil)
 
     XCTAssertTrue(
       filter.matches(

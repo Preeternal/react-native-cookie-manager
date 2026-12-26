@@ -15,6 +15,18 @@ import {
   type CookieManagerError,
   type CookieManagerErrorCode,
 } from './errors';
+import {
+  copyRoute,
+  type CookieCopyOptions,
+  type CookieCopyResult,
+} from './copyOptions';
+export type {
+  AndroidNamedCookieStore,
+  AndroidCookieCopyOptions,
+  IOSCookieCopyOptions,
+  CookieCopyOptions,
+  CookieCopyResult,
+} from './copyOptions';
 
 /** Selects the native cookie store and, on Android, the WebView profile. */
 export type IOSCookieStoreOptions = {
@@ -31,6 +43,7 @@ export type AndroidProfileOptions = Pick<IOSCookieStoreOptions, 'profile'>;
 export type CookieReadOptions = IOSCookieStoreOptions & {
   /**
    * Restricts the result after the method's normal URL/store selection.
+   * Use `hostOnly: true` to exclude cookies shared with subdomains.
    * All supplied fields must match. See `CookieFilter` for provider requirements.
    */
   filter?: CookieFilter;
@@ -49,6 +62,7 @@ export type GetCookieOptions = IOSCookieStoreOptions & {
   match?: 'url';
   /**
    * Further restricts the URL-selected result by exact cookie attributes.
+   * Use `hostOnly: true` to exclude cookies shared with subdomains.
    * This is independent from `match: 'url'` and only narrows that result.
    * See `CookieFilter` for provider requirements.
    */
@@ -402,8 +416,11 @@ type ClearByName = {
 
 type ClearCookiesMethod = {
   /**
-   * Removes every cookie matching the supplied filter. iOS searches across
-   * domains in each selected store. With `iosCookieStore: 'both'`, it applies
+   * Removes every cookie matching the supplied filter. On iOS, passing
+   * `{ name: 'session' }` removes cookies named `session` for every site in
+   * the selected store, even if the URL points to example.com. Add
+   * `domain: 'example.com'` to limit deletion to that stored domain.
+   * With `iosCookieStore: 'both'`, iOS applies
    * the same filter to Foundation and the default persistent WebKit store
    * and waits for both operations. If either fails, the Promise rejects with
    * a native error. Cookies already removed from either store stay removed.
@@ -413,10 +430,10 @@ type ClearCookiesMethod = {
    *
    * @param url A valid URL. Android uses its host, path, and scheme to find
    * candidates. On iOS, the URL is validated but does not limit the search.
-   * @param filter A non-empty combination of `name`, `domain`, `path`, and
-   * `secure`. All supplied fields must match. A domain filter can match
-   * both host-only and domain cookies. `secure: false` matches cookies without
-   * the Secure attribute.
+   * @param filter All supplied fields must match. Supply at least one of
+   * `name`, `domain`, `hostOnly`, `path`, or `secure`. For example,
+   * `{ domain: 'example.com', hostOnly: true }` removes only cookies limited
+   * to example.com.
    * @param options iOS store selection (defaults to Foundation) or Android
    * profile selection (defaults to the default profile). For legacy boolean
    * calls, `true` selects WebKit and `false` selects Foundation on iOS.
@@ -438,6 +455,7 @@ const COOKIE_FILTER_FIELDS: ReadonlySet<string> = new Set([
   'domain',
   'path',
   'secure',
+  'hostOnly',
 ]);
 
 const normalizeCookieFilter = (filter: CookieFilter): CookieFilter => {
@@ -462,6 +480,7 @@ const normalizeCookieFilter = (filter: CookieFilter): CookieFilter => {
     filter.name === undefined &&
     filter.domain === undefined &&
     filter.path === undefined &&
+    filter.hostOnly === undefined &&
     filter.secure === undefined
   ) {
     throw createCookieManagerError(
@@ -492,6 +511,13 @@ const normalizeCookieFilter = (filter: CookieFilter): CookieFilter => {
     throw createCookieManagerError(
       'invalid_cookie',
       'Cookie filter secure must be a boolean'
+    );
+  }
+
+  if (filter.hostOnly !== undefined && typeof filter.hostOnly !== 'boolean') {
+    throw createCookieManagerError(
+      'invalid_cookie',
+      'Cookie filter hostOnly must be a boolean'
     );
   }
 
@@ -961,6 +987,48 @@ const CookieManager = {
    */
   setMany,
   /**
+   * Copies URL-matching cookies once, entirely in native code. The source
+   * remains intact. Matching destination cookies are replaced. Missing
+   * source cookies never trigger deletions.
+   *
+   * @param url HTTP(S) URL used to select cookies by host, path and Secure.
+   * @param options Supply ios, android or both. Use a shared filter or
+   * platform filters, never both. Omit filters to copy all URL matches.
+   * Android requires MULTI_PROFILE and GET_COOKIE_INFO. Named profiles are
+   * created on first access. Copying to 'default' affects RN networking.
+   * iOS uses Foundation and the default persistent WebKit store.
+   * @returns Completed writes, including replacements. No matching cookies
+   * or no route for this platform resolves to `{ copied: 0 }`.
+   * @throws `invalid_url` for invalid HTTP(S) URLs, `invalid_cookie` for invalid
+   * routes or filters, `not_supported` for unsupported providers or detected
+   * partitioned cookies. Avoid copying CHIPS because stores may omit partition
+   * metadata. On `storage_error`, earlier writes may remain in the destination.
+   * @example
+   * await CookieManager.copyCookies('https://example.com/account', {
+   *   ios: { from: 'foundation', to: 'webKit' },
+   *   android: { from: 'default', to: { profile: 'work' } },
+   *   filter: { name: 'session', secure: true },
+   * });
+   */
+  async copyCookies(
+    url: string,
+    options: CookieCopyOptions
+  ): Promise<CookieCopyResult> {
+    const route = copyRoute(options, Platform.OS, normalizeCookieFilter);
+    if (!route) return { copied: 0 };
+    if (typeof url !== 'string' || !/^https?:\/\/[^/?#\s]+/i.test(url)) {
+      throw createCookieManagerError('invalid_url', 'Expected an HTTP(S) URL');
+    }
+    const copied = await CookieManagerNative.copyCookies(
+      url,
+      route.from,
+      route.to,
+      route.filter
+    );
+    return { copied };
+  },
+
+  /**
    * Removes same-name cookies across paths on iOS and within the URL's scope on Android.
    * Android requires `GET_COOKIE_INFO`. Use `clearCookies()` to narrow the match by cookie attributes.
    * @param url Provides the host on iOS and the request scope on Android.
@@ -1043,6 +1111,8 @@ const CookieManager = {
    * and returns final-response cookies only, without body/status or custom
    * method, headers, timeout, or cancellation. Calling it after another
    * request makes a second request; it does not bind that request to a profile.
+   * Android rejects with `storage_error` on a refused or timed-out cookie write,
+   * including during redirects. Already accepted cookies may remain stored.
    * @param url URL for the GET request.
    * @param options Android profile selection.
    * @returns Final-response cookies keyed by name, or `{}` when there are none.
