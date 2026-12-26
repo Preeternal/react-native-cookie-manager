@@ -19,17 +19,48 @@ export CI=1
 cleanup() {
   local result=$?
   trap - EXIT
-  adb logcat -d -v brief > "$SMOKE_LOG_DIR/logcat.log" 2>&1 || true
+  if [[ ! -f "$SMOKE_LOG_DIR/logcat.log" ]]; then
+    timeout 10 adb logcat -d -v brief > "$SMOKE_LOG_DIR/logcat.log" 2>&1 || true
+  fi
   if [[ -n "$SMOKE_METRO_PID" ]]; then
     kill "$SMOKE_METRO_PID" 2>/dev/null || true
     wait "$SMOKE_METRO_PID" 2>/dev/null || true
   fi
   if [[ "$result" -ne 0 ]]; then
-    cat "$SMOKE_LOG_DIR/metro.log" "$SMOKE_LOG_DIR/logcat.log" >&2
+    # The full logs are uploaded as artifacts. Keep the failure visible in CI.
+    tail -n 60 "$SMOKE_LOG_DIR/metro.log" >&2 || true
+    grep -E 'COOKIE_MANAGER_NATIVE_SMOKE=FAIL|AndroidRuntime|FATAL EXCEPTION' \
+      "$SMOKE_LOG_DIR/logcat.log" | tail -n 60 >&2 || true
   fi
   exit "$result"
 }
 trap cleanup EXIT
+
+read_smoke_log() {
+  local read_attempt status
+  for read_attempt in 1 2 3; do
+    if (( read_attempt > 1 )); then
+      # A new ADB transport can lose the reverse tunnel to Metro.
+      sleep 1
+      timeout 10 adb reverse tcp:8081 tcp:8081 || {
+        status=$?
+        echo "adb reverse failed (exit $status, attempt $read_attempt/3)" >&2
+        continue
+      }
+    fi
+    if timeout 10 adb logcat -d -v brief > "$SMOKE_LOG_DIR/logcat.log"; then
+      return 0
+    else
+      status=$?
+    fi
+    echo "adb logcat failed (exit $status, attempt $read_attempt/3)" >&2
+    # Never use a partial dump. Only retry a lost connection or a timeout.
+    if [[ "$status" -ne 255 && "$status" -ne 124 ]]; then
+      return "$status"
+    fi
+  done
+  return "$status"
+}
 
 adb reverse tcp:8081 tcp:8081
 adb logcat -c
@@ -71,7 +102,7 @@ fi
 for ((attempt = 0; attempt < SMOKE_ATTEMPTS; attempt++)); do
   # Read a file instead of piping into grep -q: pipefail would treat adb's
   # SIGPIPE as a failed check when grep stops after finding a marker.
-  adb logcat -d -v brief > "$SMOKE_LOG_DIR/logcat.log"
+  read_smoke_log
   if grep -Fq 'COOKIE_MANAGER_NATIVE_SMOKE=FAIL' "$SMOKE_LOG_DIR/logcat.log"; then
     echo 'Native cookie round trip failed' >&2
     exit 1

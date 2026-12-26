@@ -12,7 +12,13 @@ const runner = fileURLToPath(
 
 async function runSmoke(
   t,
-  { kind = 'expo', result = 'PASS', ready = true, buildExit = 0 } = {}
+  {
+    kind = 'expo',
+    result = 'PASS',
+    ready = true,
+    buildExit = 0,
+    disconnect = '',
+  } = {}
 ) {
   const root = await mkdtemp(path.join(os.tmpdir(), 'cookie-manager-smoke-'));
   t.after(() => rm(root, { recursive: true, force: true }));
@@ -24,7 +30,20 @@ async function runSmoke(
     node: 'echo $$ > "$MOCK_ROOT/metro.pid"\nprintf "%s" "${EXPO_PACKAGER_PROXY_URL:-}" > "$MOCK_ROOT/metro-url"\nexec /bin/sleep 300',
     curl: 'if [ "$MOCK_READY" = 1 ]; then echo packager-status:running; else exit 1; fi',
     npx: 'pwd > "$MOCK_ROOT/cwd"\nprintf "%s\\n" "$*" > "$MOCK_ROOT/command"\nprintf "%s" "${EXPO_PACKAGER_PROXY_URL:-}" > "$MOCK_ROOT/launch-url"\ntouch "$MOCK_ROOT/launched"\nexit "$MOCK_BUILD_EXIT"',
-    adb: 'if [ "$1" = logcat ] && [ "$2" = -d ] && [ -f "$MOCK_ROOT/launched" ]; then echo "COOKIE_MANAGER_NATIVE_SMOKE=$MOCK_RESULT"; fi',
+    adb: `
+      if [ "$1" = reverse ] && [ -f "$MOCK_ROOT/disconnected" ]; then
+        echo "$*" >> "$MOCK_ROOT/reconnected"
+        if [ "$MOCK_DISCONNECT" = offline ]; then exit 1; fi
+      fi
+      if [ "$1" = logcat ] && [ "$2" = -d ] && [ -f "$MOCK_ROOT/launched" ]; then
+        if [ "$MOCK_DISCONNECT" = always ] ||
+           { [ -n "$MOCK_DISCONNECT" ] && [ ! -f "$MOCK_ROOT/disconnected" ]; }; then
+          touch "$MOCK_ROOT/disconnected"
+          echo "COOKIE_MANAGER_NATIVE_SMOKE=PASS"
+          exit 255
+        fi
+        echo "COOKIE_MANAGER_NATIVE_SMOKE=$MOCK_RESULT"
+      fi`,
     sleep: 'exit 0',
   };
   await Promise.all(
@@ -54,6 +73,7 @@ async function runSmoke(
         MOCK_READY: ready ? '1' : '0',
         MOCK_RESULT: result,
         MOCK_BUILD_EXIT: String(buildExit),
+        MOCK_DISCONNECT: disconnect,
         // Reproduce a host environment that would advertise an unreachable LAN URL.
         EXPO_PACKAGER_PROXY_URL: 'http://10.1.1.191:8081',
       },
@@ -110,6 +130,39 @@ for (const kind of ['expo', 'react-native']) {
     }
   });
 }
+
+test('restores Metro forwarding and reads logcat again after an ADB disconnect', async (t) => {
+  const run = await runSmoke(t, { disconnect: 'once' });
+  assert.equal(run.code, 0, run.output);
+  assert.equal(
+    await readFile(path.join(run.root, 'reconnected'), 'utf8'),
+    'reverse tcp:8081 tcp:8081\n'
+  );
+  assert.match(run.output, /Native cookie round trip passed/);
+});
+
+test('an incomplete logcat dump cannot hide a native failure', async (t) => {
+  const run = await runSmoke(t, { disconnect: 'once', result: 'FAIL' });
+  assert.equal(run.code, 1, run.output);
+  assert.match(run.output, /Native cookie round trip failed/);
+});
+
+test('persistent ADB disconnects fail after two retries despite a partial PASS', async (t) => {
+  const run = await runSmoke(t, { disconnect: 'always' });
+  assert.equal(run.code, 255, run.output);
+  assert.match(run.output, /adb logcat failed.*255/);
+  assert.doesNotMatch(run.output, /SMOKE=PASS/);
+  assert.equal(
+    await readFile(path.join(run.root, 'reconnected'), 'utf8'),
+    'reverse tcp:8081 tcp:8081\n'.repeat(2)
+  );
+});
+
+test('reports a failed Metro tunnel when the device stays offline', async (t) => {
+  const run = await runSmoke(t, { disconnect: 'offline' });
+  assert.equal(run.code, 1, run.output);
+  assert.match(run.output, /adb reverse failed.*attempt 3\/3/);
+});
 
 test('native failure takes priority over a success marker', async (t) => {
   const run = await runSmoke(t, {
