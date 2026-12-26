@@ -1,6 +1,6 @@
 {
   "name": "@preeternal/react-native-cookie-manager",
-  "version": "7.1.1",
+  "version": "7.2.0",
   "description": "A maintained New Architecture–only cookie manager for React Native, with TurboModules and platform-native Swift and Kotlin implementations.",
   "main": "./lib/module/index.js",
   "types": "./lib/typescript/src/index.d.ts",
@@ -26,6 +26,7 @@
     "react-native.config.js",
     "!ios/build",
     "!android/build",
+    "!android/app/build",
     "!android/gradle",
     "!android/gradlew",
     "!android/gradlew.bat",
@@ -45,6 +46,9 @@
     "test:example": "yarn workspace @preeternal/react-native-cookie-manager-example test --runInBand --no-watchman",
     "release": "release-it --only-version",
     "lint": "eslint \"**/*.{js,mjs,ts,tsx}\"",
+    "check:docs": "node scripts/check-docs.mjs",
+    "docs:sync": "yarn prepare && node scripts/check-docs.mjs --write",
+    "check:consumers": "node scripts/consumer-contract.mjs",
     "test:plugin": "node --test app.plugin.test.js"
   },
   "keywords": [
@@ -168,7 +172,7 @@
       "tagName": "v${version}"
     },
     "npm": {
-      "publish": true
+      "publish": false
     },
     "github": {
       "release": true

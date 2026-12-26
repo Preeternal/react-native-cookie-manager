@@ -30,6 +30,23 @@ jobs:
       - name: Install deps (Yarn 4 workspaces)
         run: yarn install --immutable
 
+      - name: Ensure release version matches package
+        if: github.event_name == 'release'
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          PACKAGE_VERSION="$(node -p "require('./package.json').version")"
+          EXPECTED_TAG="v${PACKAGE_VERSION}"
+
+          echo "Release tag: $RELEASE_TAG"
+          echo "Package version: $PACKAGE_VERSION"
+          echo "Expected release tag: $EXPECTED_TAG"
+
+          if [[ "$RELEASE_TAG" != "$EXPECTED_TAG" ]]; then
+            echo "::error::Release tag $RELEASE_TAG does not match package version $PACKAGE_VERSION (expected $EXPECTED_TAG)"
+            exit 1
+          fi
+
       - name: Build (bob via prepare)
         run: yarn prepare
 

@@ -27,20 +27,41 @@ internal data class CookieFilter(
   val name: String? = null,
   val domain: String? = null,
   val path: String? = null,
-  val secure: Boolean? = null
+  val secure: Boolean? = null,
+  val hostOnly: Boolean? = null
 ) {
   val requiresDetailedAttributes: Boolean
-    get() = domain != null || path != null || secure != null
+    get() = domain != null || path != null || secure != null || hostOnly != null
 
-  fun matches(cookie: ParsedCookie): Boolean {
-    if (name != null && cookie.name != name) return false
+  fun matchesScope(storedDomain: String?): Boolean {
+    if (hostOnly == null) return true
+    if (storedDomain.isNullOrBlank()) {
+      throw CookieManagerException(
+        CookieManagerErrorCode.NOT_SUPPORTED,
+        "WebView did not provide the stored cookie domain required for hostOnly"
+      )
+    }
+    return hostOnly == !storedDomain.startsWith('.')
+  }
+
+  fun matches(cookie: ParsedCookie): Boolean =
+    matches(cookie.name, cookie.domain, cookie.path, cookie.secure)
+
+  fun matches(
+    storedName: String,
+    storedDomain: String?,
+    storedPath: String?,
+    storedSecure: Boolean
+  ): Boolean {
+    if (name != null && storedName != name) return false
+    if (!matchesScope(storedDomain)) return false
     if (domain != null &&
-      (cookie.domain == null || normalizeCookieDomain(cookie.domain) != normalizeCookieDomain(domain))
+      (storedDomain == null || normalizeCookieDomain(storedDomain) != normalizeCookieDomain(domain))
     ) {
       return false
     }
-    if (path != null && cookie.path != path) return false
-    if (secure != null && cookie.secure != secure) return false
+    if (path != null && storedPath != path) return false
+    if (secure != null && storedSecure != secure) return false
     return true
   }
 }

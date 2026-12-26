@@ -185,6 +185,22 @@ export const runDeviceSmokeTests = async (): Promise<DeviceSmokeReport> => {
     await CookieManager.clearAllStores();
   });
 
+  await run('Quick start: set() then get()', async () => {
+    const url = 'https://example.com/account123';
+    const accepted = await CookieManager.set(url, {
+      name: 'theme',
+      value: 'dark',
+      path: '/',
+      secure: true,
+    });
+    assert(accepted, 'set() returned false for theme');
+
+    const cookies = await CookieManager.get(url);
+    const theme = cookies.theme?.value;
+    assert(theme === 'dark', `Expected theme=dark, got ${theme}`);
+    return `theme=${theme}`;
+  });
+
   if (Platform.OS === 'android') {
     await run('Android named profile isolation and cleanup', async () => {
       const suffix = String(Date.now());

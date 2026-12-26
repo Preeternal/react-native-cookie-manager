@@ -18,6 +18,7 @@ jest.mock('../NativeCookieManager', () => ({
     stopCookieChangeObserving: jest.fn(),
     removeSessionCookies: jest.fn(async () => true),
     setCookie: jest.fn(async () => true),
+    copyCookies: jest.fn(async () => 0),
     setMany: jest.fn(async () => true),
     setFromResponse: jest.fn(async () => true),
     getCookies: jest.fn(async () => ({})),
@@ -80,6 +81,120 @@ afterEach(() => {
   Object.defineProperty(Platform, 'OS', {
     configurable: true,
     value: originalPlatform,
+  });
+});
+
+describe('copyCookies', () => {
+  const url = 'https://example.com/account';
+  const ios = { from: 'foundation', to: 'webKit' } as const;
+  const android = { from: 'default', to: { profile: 'work' } } as const;
+  const copy = jest.mocked(mockNativeModule.copyCookies);
+
+  beforeEach(() => {
+    copy.mockReset().mockResolvedValue(2);
+  });
+
+  it.each(['ios', 'android'] as const)(
+    'uses the shared filter on %s',
+    async (os) => {
+      setPlatform(os);
+      const filter = { secure: true, hostOnly: false };
+      await expect(
+        CookieManager.copyCookies(url, { ios, android, filter })
+      ).resolves.toEqual({ copied: 2 });
+      expect(copy).toHaveBeenCalledTimes(1);
+      expect(copy).toHaveBeenCalledWith(
+        url,
+        os === 'ios' ? 'foundation' : '',
+        os === 'ios' ? 'webKit' : 'work',
+        filter
+      );
+    }
+  );
+
+  it('keeps local filters separate and distinguishes a profile named default', async () => {
+    const options = {
+      ios: { ...ios, filter: { name: 'web' } },
+      android: {
+        from: { profile: 'default' },
+        to: 'default',
+        filter: { name: 'app' },
+      },
+    } as const;
+    setPlatform('android');
+    await CookieManager.copyCookies(url, options);
+    expect(copy).toHaveBeenCalledWith(url, 'default', '', { name: 'app' });
+    setPlatform('ios');
+    await CookieManager.copyCookies(url, options);
+    expect(copy).toHaveBeenCalledWith(url, 'foundation', 'webKit', {
+      name: 'web',
+    });
+  });
+
+  it('does nothing for an omitted platform', async () => {
+    setPlatform('android');
+    await expect(CookieManager.copyCookies(url, { ios })).resolves.toEqual({
+      copied: 0,
+    });
+    setPlatform('ios');
+    await expect(CookieManager.copyCookies(url, { android })).resolves.toEqual({
+      copied: 0,
+    });
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it('forwards native failures between named profiles', async () => {
+    setPlatform('android');
+    const error = Object.assign(new Error('unsupported'), {
+      code: 'not_supported',
+    });
+    copy.mockRejectedValueOnce(error);
+    await expect(
+      CookieManager.copyCookies(url, {
+        android: { from: { profile: 'a' }, to: { profile: 'b' } },
+      })
+    ).rejects.toBe(error);
+    expect(copy).toHaveBeenCalledWith(url, 'a', 'b', {});
+  });
+
+  it.each([
+    {},
+    null,
+    { ios: null },
+    { ios: { ...ios, to: 'foundation' } },
+    { ios, filter: {} },
+    {
+      ios,
+      android: { ...android, filter: { name: 'a' } },
+      filter: { name: 'b' },
+    },
+    { ios, filters: {} },
+    { android: { ...android, to: { profile: '' } } },
+    { android: { ...android, from: android.to } },
+    { android: { from: 'default', to: 'default' } },
+    { android: { from: 'a', to: 'b' } },
+  ])('rejects invalid routes before native access %#', async (options) => {
+    await expect(
+      CookieManager.copyCookies(url, options as never)
+    ).rejects.toMatchObject({ code: 'invalid_cookie' });
+    expect(copy).not.toHaveBeenCalled();
+  });
+
+  it('enforces route and filter exclusivity in TypeScript', () => {
+    type Options = Parameters<typeof CookieManager.copyCookies>[1];
+    const invalid: Options[] = [
+      // @ts-expect-error At least one platform is required.
+      {},
+      // @ts-expect-error Cannot combine a shared filter with a local filter.
+      { ios: { ...ios, filter: { name: 'a' } }, filter: { name: 'b' } },
+      // @ts-expect-error The two stores must be distinct.
+      { ios: { from: 'foundation', to: 'foundation' } },
+      // @ts-expect-error Use a named profile on at least one side.
+      { android: { from: 'default', to: 'default' } },
+      // @ts-expect-error Foundation is unavailable on Android.
+      { android: { from: 'foundation', to: { profile: 'work' } } },
+    ];
+    expect(invalid).toHaveLength(5);
   });
 });
 
@@ -497,6 +612,7 @@ describe('iOS cookie store options', () => {
       domain: 'EXAMPLE.com',
       path: '/account',
       secure: false,
+      hostOnly: false,
     } as const;
     const options = { iosCookieStore: 'webKit', filter } as const;
 
@@ -533,6 +649,7 @@ describe('iOS cookie store options', () => {
   it.each([
     [{}, 'Cookie filter must contain at least one field'],
     [{ secure: 'false' }, 'Cookie filter secure must be a boolean'],
+    [{ hostOnly: 'false' }, 'Cookie filter hostOnly must be a boolean'],
     [{ path: 'account' }, 'Cookie filter path must start with "/"'],
   ])('rejects invalid read filter %j', async (filter, message) => {
     await expect(
@@ -717,6 +834,20 @@ describe('clearCookies filters', () => {
     );
   });
 
+  it.each([true, false])(
+    'accepts hostOnly: %s as the only field',
+    async (hostOnly) => {
+      const url = 'https://example.com';
+      await CookieManager.clearCookies(url, { hostOnly });
+      expect(mockClearCookies).toHaveBeenCalledWith(
+        url,
+        { hostOnly },
+        false,
+        undefined
+      );
+    }
+  );
+
   it('forwards the filter and selected store/profile', async () => {
     await CookieManager.clearCookies(
       'https://example.com/account',
@@ -762,6 +893,7 @@ describe('clearCookies filters', () => {
     [{ domain: 42 }, 'Cookie filter domain must be a string'],
     [{ path: 'account' }, 'Cookie filter path must start with "/"'],
     [{ secure: 'yes' }, 'Cookie filter secure must be a boolean'],
+    [{ hostOnly: 'false' }, 'Cookie filter hostOnly must be a boolean'],
     [{ unknown: true }, 'Unknown cookie filter field: unknown'],
   ])('rejects invalid filter %j', async (filter, message) => {
     await expect(

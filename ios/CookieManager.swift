@@ -81,6 +81,75 @@ public class CookieManagerImpl: NSObject {
     }
   }
 
+  @objc(copyCookies:source:destination:filter:resolve:reject:)
+  public func copyCookies(
+    url: NSString,
+    source: String,
+    destination: String,
+    filter: NSDictionary,
+    resolve: @escaping RCTPromiseResolveBlock,
+    reject: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let target = URL(string: url as String),
+          let scheme = target.scheme?.lowercased(), ["http", "https"].contains(scheme),
+          target.host?.isEmpty == false else {
+      reject(CookieManagerErrorCode.invalidURL.rawValue, Self.invalidURLMissingHTTP, nil)
+      return
+    }
+    guard (source == "foundation" && destination == "webKit") ||
+          (source == "webKit" && destination == "foundation") else {
+      reject(CookieManagerErrorCode.invalidCookie.rawValue, "Invalid copy direction", nil)
+      return
+    }
+    let selection: CookieFilter?
+    do {
+      selection = try makeOptionalCookieFilter(filter)
+    } catch {
+      reject(CookieManagerErrorCode.invalidCookie.rawValue, error.localizedDescription, error)
+      return
+    }
+    let from: CookieStoreKind = source == "webKit" ? .webKit : .foundation
+    let to: CookieStoreKind = destination == "webKit" ? .webKit : .foundation
+    CookieStoreAccess.load(
+      for: target,
+      from: from,
+      domainMatches: CookieDomainLogic.isMatchingDomain,
+      matchURL: true
+    ) { result in
+      switch result {
+      case let .failure(error):
+        self.rejectStorageError(error, reject: reject)
+      case let .success(cookies):
+        let selected = cookies.filter { selection?.matches($0) ?? true }
+        // The public API has no portable partition key. Never recreate a
+        // known partitioned cookie in a different storage context.
+        if selected.contains(where: { cookie in
+          cookie.properties?.keys.contains { $0.rawValue.lowercased().contains("partition") } == true
+        }) {
+          reject(CookieManagerErrorCode.notSupported.rawValue, "Cannot copy partitioned cookies", nil)
+          return
+        }
+        let items = selected.enumerated().map {
+          CookieBatchWriteItem(index: $0.offset, name: $0.element.name, value: $0.element)
+        }
+        CookieBatchWriteLogic.execute(
+          items: items,
+          operation: "copyCookies",
+          setter: { cookie, done in CookieStoreAccess.set(cookie, in: to, completion: done) },
+          flush: { done in done(.success(())) },
+          completion: { writeResult in
+            switch writeResult {
+            case .success:
+              resolve(items.count)
+            case let .failure(error):
+              self.rejectStorageError(error, reject: reject)
+            }
+          }
+        )
+      }
+    }
+  }
+
   @objc(setMany:cookies:useWebKit:validate:profile:resolve:reject:)
   public func setMany(
     url: NSString,
@@ -955,7 +1024,7 @@ public class CookieManagerImpl: NSObject {
   }
 
   private func makeCookieFilter(_ props: NSDictionary) throws -> CookieFilter {
-    let knownFields: Set<String> = ["name", "domain", "path", "secure"]
+    let knownFields: Set<String> = ["name", "domain", "path", "secure", "hostOnly"]
     for key in props.allKeys {
       guard let key = key as? String, knownFields.contains(key) else {
         throw CookieManagerInputError(
@@ -968,20 +1037,20 @@ public class CookieManagerImpl: NSObject {
     let name = try filterString(props, key: "name")
     let domain = try filterString(props, key: "domain")
     let path = try filterString(props, key: "path")
-    let secure: Bool?
-    if let value = props["secure"] {
-      guard let boolValue = value as? Bool else {
+    func flag(_ key: String) throws -> Bool? {
+      guard let value = props[key] else { return nil }
+      guard let flag = value as? Bool else {
         throw CookieManagerInputError(
           code: .invalidCookie,
-          message: "Cookie filter secure must be a boolean"
+          message: "Cookie filter \(key) must be a boolean"
         )
       }
-      secure = boolValue
-    } else {
-      secure = nil
+      return flag
     }
+    let secure = try flag("secure")
+    let hostOnly = try flag("hostOnly")
 
-    if name == nil && domain == nil && path == nil && secure == nil {
+    if name == nil && domain == nil && path == nil && secure == nil && hostOnly == nil {
       throw CookieManagerInputError(
         code: .invalidCookie,
         message: "Cookie filter must contain at least one field"
@@ -1000,7 +1069,7 @@ public class CookieManagerImpl: NSObject {
       )
     }
 
-    return CookieFilter(name: name, domain: domain, path: path, secure: secure)
+    return CookieFilter(name: name, domain: domain, path: path, secure: secure, hostOnly: hostOnly)
   }
 
   private func makeOptionalCookieFilter(_ props: NSDictionary?) throws -> CookieFilter? {

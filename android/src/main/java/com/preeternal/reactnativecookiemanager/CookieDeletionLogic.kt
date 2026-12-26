@@ -123,6 +123,7 @@ private fun deletionHeader(
   }
 
   if (filter.path != null && path != filter.path) return null
+  if (!filter.matchesScope(domain)) return null
   if (filter.domain != null) {
     if (domain.isNullOrEmpty() || normalizeDomain(domain) != normalizeDomain(filter.domain)) {
       return null

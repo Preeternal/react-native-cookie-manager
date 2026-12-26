@@ -3,6 +3,37 @@ import XCTest
 @testable import CookieStoreAccess
 
 final class CookieStoreAccessIntegrationTests: XCTestCase {
+  func testCopySessionCookieBetweenNativeStores() async throws {
+    for source in [CookieStoreKind.foundation, .webKit] {
+      let destination: CookieStoreKind = source == .foundation ? .webKit : .foundation
+      let host = UUID().uuidString.lowercased() + ".cookie-manager.invalid"
+      let url = URL(string: "https://\(host)/account/profile")!
+      let cookie = try XCTUnwrap(HTTPCookie.cookies(
+        withResponseHeaderFields: [
+          "Set-Cookie": "sid=test; Path=/account; Secure; HttpOnly; SameSite=Strict"
+        ],
+        for: url
+      ).first)
+      await set(cookie, in: source)
+      let candidates = await load(for: url, from: source, matchURL: true)
+      let session = try XCTUnwrap(candidates.first { $0.name == "sid" })
+      await set(session, in: destination)
+      let copied = await load(for: url, from: destination, matchURL: true)
+      let result = try XCTUnwrap(copied.first { $0.name == "sid" })
+      XCTAssertEqual(result.value, "test")
+      XCTAssertEqual(result.domain, host)
+      XCTAssertEqual(result.path, "/account")
+      XCTAssertTrue(result.isSecure)
+      XCTAssertTrue(result.isHTTPOnly)
+      XCTAssertTrue(result.isSessionOnly)
+      XCTAssertEqual(result.sameSitePolicy?.rawValue.lowercased(), "strict")
+      await delete(result, from: destination)
+      let remaining = await load(for: url, from: source, matchURL: true)
+      XCTAssertTrue(remaining.contains { $0.name == "sid" })
+      await delete(session, from: source)
+    }
+  }
+
   func testFoundationRoundTripPreservesDuplicateNamesAndWaitsForDeletion() async {
     await assertRoundTrip(in: .foundation)
   }

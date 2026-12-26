@@ -9,6 +9,7 @@ export type CookieManagerErrorCode =
 
 /** A cookie operation error with a code for programmatic handling. */
 export type CookieManagerError = Error & {
+  /** Stable identifier for handling failures independently of the message. */
   readonly code: CookieManagerErrorCode;
 };
 

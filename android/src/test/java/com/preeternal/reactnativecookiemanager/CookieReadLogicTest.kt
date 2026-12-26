@@ -12,6 +12,20 @@ import java.util.TimeZone
 
 class CookieReadLogicTest {
   @Test
+  fun scopeUsesStoredDomainBeforeNormalization() {
+    val cookies = parseCookieReadResult(CookieReadResult.Detailed(listOf(
+      "sid=host; Domain=example.com; Path=/",
+      "sid=shared; Domain=.example.com; Path=/"
+    )))
+    val filter = CookieFilter(domain = ".EXAMPLE.com")
+    assertEquals(2, filterCookies(cookies, filter).size)
+    assertTrue(CookieFilter(hostOnly = false).requiresDetailedAttributes)
+    assertEquals("sid=host", cookieHeaderValue(filterCookies(cookies, filter.copy(hostOnly = true))))
+    assertEquals("sid=shared", cookieHeaderValue(filterCookies(cookies, filter.copy(hostOnly = false))))
+  }
+
+
+  @Test
   fun returnsRawRequestCookieHeaderForUrl() {
     var requestedUrl: String? = null
 

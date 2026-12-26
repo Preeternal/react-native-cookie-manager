@@ -8,6 +8,28 @@ import org.junit.Test
 
 class CookieDeletionLogicTest {
   @Test
+  fun expiresOnlyTheSelectedScope() {
+    val headers = listOf("sid=a; Domain=example.com; Path=/", "sid=b; Domain=.example.com; Path=/")
+    for (hostOnly in listOf(true, false)) {
+      val plan = planCookieDeletion(CookieFilter(domain = "example.com", hostOnly = hostOnly), true) {
+        headers
+      } as CookieDeletionPlan.Ready
+      assertEquals(!hostOnly, plan.headers.single().contains("Domain=.example.com"))
+    }
+  }
+
+  @Test
+  fun missingDomainFailsBeforeAnyDeletion() {
+    val failure = org.junit.Assert.assertThrows(CookieManagerException::class.java) {
+      planCookieDeletion(CookieFilter(hostOnly = true), true) {
+        listOf("sid=a; Domain=example.com; Path=/", "sid=b; Path=/")
+      }
+    }
+    assertEquals(CookieManagerErrorCode.NOT_SUPPORTED, failure.code)
+  }
+
+
+  @Test
   fun reportsUnsupportedWithoutDetailedCookieInfo() {
     var readerCalled = false
 

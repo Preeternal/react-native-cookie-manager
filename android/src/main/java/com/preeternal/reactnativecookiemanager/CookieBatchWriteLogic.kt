@@ -9,9 +9,10 @@ internal data class CookieBatchWriteItem(
 internal class CookieBatchWriteException(
   val index: Int,
   val cookieName: String,
-  detail: String
+  detail: String,
+  operation: String
 ) : Exception(
-  "setMany failed at cookie index $index name '$cookieName'; " +
+  "$operation failed at cookie index $index name '$cookieName'; " +
     "earlier cookies may already be stored: $detail"
 )
 
@@ -21,6 +22,7 @@ internal class CookieBatchWriteException(
  */
 internal fun executeCookieBatch(
   items: List<CookieBatchWriteItem>,
+  operation: String = "setMany",
   setter: (String, (Boolean) -> Unit) -> Unit,
   flush: ((Result<Unit>) -> Unit) -> Unit,
   completion: (Result<Unit>) -> Unit
@@ -62,7 +64,7 @@ internal fun executeCookieBatch(
       return
     }
     finishAfterFlush(
-      Result.failure(CookieBatchWriteException(item.index, item.name, detail))
+      Result.failure(CookieBatchWriteException(item.index, item.name, detail, operation))
     )
   }
 

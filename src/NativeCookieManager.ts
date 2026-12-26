@@ -62,7 +62,7 @@ export type DeleteAllProfilesResult = {
 };
 
 /**
- * Restricts reads and cleanup to cookies matching all supplied fields.
+ * Restricts reads, copies and cleanup to cookies matching all supplied fields.
  * At least one field is required. On Android, attribute filters require
  * `GET_COOKIE_INFO`; reads filtered by name alone also work without it.
  * Android cleanup requires `GET_COOKIE_INFO` for every filter.
@@ -72,6 +72,14 @@ export type CookieFilter = {
   name?: string;
   /** Match the stored domain, ignoring case and one leading dot. Both host-only and domain cookies can match. */
   domain?: string;
+  /**
+   * Does the cookie apply only to its exact host?
+   * For `domain: 'example.com'`, `true` selects cookies limited to example.com.
+   * `false` selects cookies that also cover subdomains such as shop.example.com.
+   * Omit to include both. On iOS, `clearCookies()` validates the URL but
+   * searches the whole store. Add `domain` to limit which site is affected.
+   */
+  hostOnly?: boolean;
   /** Match the exact stored cookie path, which must start with `/`. */
   path?: string;
   /** Match the stored `Secure` attribute. `false` selects cookies without it. */
@@ -89,6 +97,12 @@ export interface Spec extends TurboModule {
     validate: boolean,
     profile?: string
   ): Promise<boolean>;
+  copyCookies(
+    url: string,
+    source: string,
+    destination: string,
+    filter: CookieFilter
+  ): Promise<number>;
   setMany(
     url: string,
     cookies: ReadonlyArray<Cookie>,

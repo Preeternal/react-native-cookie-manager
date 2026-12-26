@@ -10,9 +10,10 @@ struct CookieBatchWriteError: LocalizedError {
   let index: Int
   let cookieName: String
   let detail: String
+  let operation: String
 
   var errorDescription: String? {
-    "setMany failed at cookie index \(index) name '\(cookieName)'; " +
+    "\(operation) failed at cookie index \(index) name '\(cookieName)'; " +
       "earlier cookies may already be stored: \(detail)"
   }
 }
@@ -20,6 +21,7 @@ struct CookieBatchWriteError: LocalizedError {
 enum CookieBatchWriteLogic {
   static func execute<Value>(
     items: [CookieBatchWriteItem<Value>],
+    operation: String = "setMany",
     setter: @escaping (
       Value,
       @escaping (Result<Void, Error>) -> Void
@@ -64,7 +66,8 @@ enum CookieBatchWriteLogic {
           CookieBatchWriteError(
             index: item.index,
             cookieName: item.name,
-            detail: detail
+            detail: detail,
+            operation: operation
           )
         )
       )

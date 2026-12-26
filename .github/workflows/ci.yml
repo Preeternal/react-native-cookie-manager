@@ -64,12 +64,26 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Setup
         uses: ./.github/actions/setup
 
       - name: Build package
         run: yarn prepare
+
+      - name: Test documentation checks
+        run: node --test scripts/check-docs.test.mjs
+
+      - name: Check Markdown against published declarations
+        run: yarn check:docs
+
+      - name: Test consumer compatibility checks
+        run: node --test scripts/consumer-contract.test.mjs
+
+      - name: Check package against the latest stable release
+        run: yarn check:consumers
 
   expo-prebuild:
     runs-on: ubuntu-latest
@@ -468,11 +482,13 @@ jobs:
           working-directory: example/android
           script: ./gradlew connectedDebugAndroidTest --no-daemon --console=plain
 
-  build-ios:
-    name: iOS CocoaPods (Xcode ${{ matrix.xcode }})
+  build-apple:
+    name: Apple checks (Xcode ${{ matrix.xcode }})
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 240
     strategy:
       fail-fast: false
+      max-parallel: 2
       matrix:
         include:
           - xcode: latest-stable
@@ -544,7 +560,8 @@ jobs:
             -quiet \
             test
 
-      - name: Install cocoapods
+      - name: Install CocoaPods
+        id: install_pods
         # The bridge smoke builds a separate app even when the normal build is cached.
         run: |
           cd example
@@ -553,6 +570,8 @@ jobs:
           bundle exec pod install --project-directory=ios
 
       - name: Build example for iOS
+        id: build_pods
+        if: ${{ !cancelled() && steps.install_pods.outcome == 'success' }}
         run: |
           set -euo pipefail
           IOS_BUILD_LOG="$RUNNER_TEMP/ios-build.log"
@@ -564,7 +583,8 @@ jobs:
             exit 1
           fi
 
-      - name: Test cold start and storage errors through the JS TurboModule
+      - name: Test iOS cookie operations through the JS TurboModule
+        if: ${{ !cancelled() && steps.build_pods.outcome == 'success' }}
         timeout-minutes: 15
         run: node scripts/ios-bridge-smoke.mjs
 
@@ -576,37 +596,8 @@ jobs:
           if-no-files-found: warn
           path: ${{ runner.temp }}/ios-build.log
 
-  build-ios-spm:
-    name: iOS SwiftPM (Xcode ${{ matrix.xcode }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - xcode: latest-stable
-            runner: macos-latest
-          - xcode: '26.2'
-            runner: macos-15
-
-    env:
-      XCODE_VERSION: ${{ matrix.xcode }}
-      RCT_REMOVE_LEGACY_ARCH: 1
-      RCT_USE_RN_DEP: 1
-      RCT_USE_PREBUILT_RNCORE: 1
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-
-      - name: Setup
-        uses: ./.github/actions/setup
-
-      - name: Use appropriate Xcode version
-        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
-        with:
-          xcode-version: ${{ env.XCODE_VERSION }}
-
       - name: Cache React Native SwiftPM artifacts
+        if: ${{ !cancelled() && steps.install_pods.outcome == 'success' }}
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ~/Library/Caches/ReactNative/spm-artifacts
@@ -614,20 +605,15 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ matrix.runner }}-react-native-spm-${{ matrix.xcode }}-
 
-      - name: Install CocoaPods before SwiftPM conversion
-        run: |
-          cd example
-          bundle install
-          bundle exec pod repo update --verbose
-          bundle exec pod install --project-directory=ios
-
       - name: Set up SwiftPM
+        if: ${{ !cancelled() && steps.install_pods.outcome == 'success' }}
         run: |
           cd example
           bundle exec pod deintegrate ios/CookieManagerExample.xcodeproj
           npx react-native spm add --yes
 
       - name: Build example for iOS with SwiftPM
+        if: ${{ !cancelled() && steps.install_pods.outcome == 'success' }}
         run: |
           set -euo pipefail
           IOS_BUILD_LOG="$RUNNER_TEMP/ios-spm-build.log"
@@ -651,6 +637,7 @@ jobs:
           fi
 
       - name: Verify SwiftPM integration
+        if: ${{ !cancelled() && steps.install_pods.outcome == 'success' }}
         run: |
           test -f example/ios/CookieManagerExample.xcodeproj/.spm-injected.json
           test -f example/ios/ReactNativeSPM/ReactNativeSPM.xcconfig
