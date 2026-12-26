@@ -52,7 +52,9 @@ A [named WebView profile](../platforms/android.md#profiles) does not reconfigure
 
 ## Legacy getFromResponse
 
-[`getFromResponse(url)`](../api/methods.md#getfromresponse) performs its own GET. Calling it after Fetch makes a second request. The result contains final-response cookies only, with no status, body, custom headers, cancellation or choice of HTTP method. On Android, redirect cookies are applied before the next request. A rejected or timed-out write stops processing with `storage_error` in v7.2.0.
+[`getFromResponse(url)`](../api/methods.md#getfromresponse) performs its own GET. Calling it after Fetch makes a second request. The result contains final-response cookies only, with no status, body, custom headers, cancellation or choice of HTTP method.
+
+On Android, redirect cookies are applied before the next request. A rejected or timed-out write stops processing with `storage_error`. A timeout cancels queued writes. Writes already submitted to WebView can still complete.
 
 ## Related documentation
 

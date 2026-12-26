@@ -102,11 +102,19 @@ We follow the [Conventional Commits specification](https://www.conventionalcommi
 
 ### Publishing to npm
 
-Release It handles version bumps, tags, GitHub releases, and npm publishing:
+Releases are managed through GitHub Actions. Contributors do not need to update the package version or publish releases as part of their pull requests.
 
-```sh
-yarn release
-```
+1. Update the version in `package.json`, refresh `example/ios/Podfile.lock` with
+   CocoaPods and finalize the [changelog](CHANGELOG.md). Wait for CI to pass.
+2. Publish a GitHub Release for the tested commit with the tag `v<version>`.
+   [Publish Node.js Package](.github/workflows/npm-publish.yml) checks the tag
+   against the package version, builds the package and publishes it to npm.
+3. Verify the workflow result and the version on npm. If publication failed,
+   check that the version is still unpublished before retrying the failed run.
+
+Reserve manual dispatch for recovery. Select the tested release tag and run
+only one publish workflow. Manual runs skip the release-event tag check.
+Local npm publishing is disabled in Release It.
 
 ### Scripts
 
@@ -117,7 +125,6 @@ The `package.json` file contains various scripts for common tasks:
 - `yarn lint`: lint files with [ESLint](https://eslint.org/).
 - `yarn test`: run library unit tests with [Jest](https://jestjs.io/).
 - `yarn test:example`: verify the example cookie-change subscription lifecycle.
-- `yarn release`: prepare and publish a release with [Release It](https://github.com/release-it/release-it).
 - `yarn example start`: start the Metro server for the example app.
 - `yarn example android`: run the example app on Android.
 - `yarn example ios`: run the example app on iOS.

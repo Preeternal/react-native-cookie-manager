@@ -18,7 +18,8 @@ Rebuild the native app before using the new APIs.
 
 - Android `getFromResponse()` now rejects with `storage_error` if WebView
   rejects a cookie or times out during a redirect or the final response.
-  Accepted cookies may remain stored.
+  A timeout cancels queued writes. Writes already submitted to WebView can
+  still complete.
 - Fixed CocoaPods Git source resolution by using the `v<version>` tag format
   used by the project's releases.
 

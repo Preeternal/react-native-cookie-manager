@@ -51,8 +51,6 @@ After signing in with Fetch or Axios, [read the server's cookies](docs/guides/ne
 
 ## Share a login with a WebView
 
-**Requires v7.2.0.** Check the [release notes](CHANGELOG.md) before using `copyCookies()` or `hostOnly`.
-
 After native sign-in, copy the session before mounting the WebView. This example targets the default persistent WebKit store on iOS and a WebView with `profile="work"` on Android.
 
 ```ts
