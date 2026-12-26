@@ -11,7 +11,7 @@ Pod::Spec.new do |s|
   s.authors      = package["author"]
 
   s.platforms    = { :ios => min_ios_version_supported }
-  s.source       = { :git => "https://github.com/Preeternal/react-native-cookie-manager.git", :tag => "#{s.version}" }
+  s.source       = { :git => "https://github.com/Preeternal/react-native-cookie-manager.git", :tag => "v#{s.version}" }
   s.swift_version = "5.9"
   s.pod_target_xcconfig = {
     "DEFINES_MODULE" => "YES",

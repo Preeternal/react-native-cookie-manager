@@ -1,5 +1,12 @@
 # Releases
 
+## Unreleased
+
+### Fixed
+
+- Fixed CocoaPods Git source resolution by using the `v<version>` tag format
+  used by the project's releases.
+
 ---
 
 ## v7.1.1 — iOS cookie cleanup and AGP 9 Kotlin compatibility
