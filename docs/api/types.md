@@ -18,6 +18,8 @@ Types are named exports from `@preeternal/react-native-cookie-manager`. Use `imp
 
 ### Cookie
 
+[JSDoc](jsdoc.md#cookie)
+
 Structured input to [set](methods.md#set) and [setMany](methods.md#setmany). Also used for read results. Only `name` and `value` are required.
 
 | Field | Type | Meaning |
@@ -39,6 +41,8 @@ Read results can contain a calculated `expires` rather than the original `maxAge
 
 ### Cookies
 
+[JSDoc](jsdoc.md#cookies)
+
 ```ts
 type Cookies = Record<string, Cookie>;
 ```
@@ -47,6 +51,8 @@ A map keyed by cookie name. Missing names yield `undefined` at runtime. If sever
 
 ### CookieSameSite
 
+[JSDoc](jsdoc.md#cookiesamesite)
+
 ```ts
 type CookieSameSite = 'lax' | 'strict' | 'none';
 ```
@@ -54,6 +60,8 @@ type CookieSameSite = 'lax' | 'strict' | 'none';
 Writing `'none'` requires `secure: true`. Foundation may represent an unrestricted cookie without an explicit SameSite policy, so a read can omit this field.
 
 ### CookieFilter
+
+[JSDoc](jsdoc.md#cookiefilter)
 
 ```ts
 type CookieFilter = {
@@ -83,6 +91,8 @@ On iOS, [clearCookies](methods.md#clearcookies) searches across domains. Include
 
 ### IOSCookieStore
 
+[JSDoc](jsdoc.md#ioscookiestore)
+
 ```ts
 type IOSCookieStore = 'foundation' | 'webKit';
 ```
@@ -90,6 +100,8 @@ type IOSCookieStore = 'foundation' | 'webKit';
 Selects Foundation shared storage or the default persistent WebKit store. See [iOS](../platforms/ios.md#foundation-and-webkit).
 
 ### IOSCookieStoreOptions
+
+[JSDoc](jsdoc.md#ioscookiestoreoptions)
 
 ```ts
 type IOSCookieStoreOptions = {
@@ -102,6 +114,8 @@ Shared store selector. iOS uses `iosCookieStore` and defaults to Foundation. And
 
 ### AndroidProfileOptions
 
+[JSDoc](jsdoc.md#androidprofileoptions)
+
 ```ts
 type AndroidProfileOptions = Pick<IOSCookieStoreOptions, 'profile'>;
 ```
@@ -110,6 +124,8 @@ Omit `profile` or pass `''` for the default Android store. Accessing a named pro
 
 ### CookieReadOptions
 
+[JSDoc](jsdoc.md#cookiereadoptions)
+
 ```ts
 type CookieReadOptions = IOSCookieStoreOptions & { filter?: CookieFilter };
 ```
@@ -117,6 +133,8 @@ type CookieReadOptions = IOSCookieStoreOptions & { filter?: CookieFilter };
 Options for [getCookieHeader](methods.md#getcookieheader), [getAll](methods.md#getall) and [getAllAsArray](methods.md#getallasarray). The optional [filter](#cookiefilter) narrows the selected results.
 
 ### GetCookieOptions
+
+[JSDoc](jsdoc.md#getcookieoptions)
 
 ```ts
 type GetCookieOptions = IOSCookieStoreOptions & {
@@ -129,6 +147,8 @@ Options for [get](methods.md#get) and [getAsArray](methods.md#getasarray). Set `
 
 ### SetCookieOptions
 
+[JSDoc](jsdoc.md#setcookieoptions)
+
 ```ts
 type SetCookieOptions = IOSCookieStoreOptions & { validate?: boolean };
 ```
@@ -136,6 +156,8 @@ type SetCookieOptions = IOSCookieStoreOptions & { validate?: boolean };
 For structured writes, validation defaults to enabled. The deprecated `validate: false` option is a [v6 migration aid](validation.md#migrating-v6-input). Structural checks still apply.
 
 ### ClearCookiesOptions
+
+[JSDoc](jsdoc.md#clearcookiesoptions)
 
 ```ts
 type ClearCookiesOptions = Omit<IOSCookieStoreOptions, 'iosCookieStore'> & {
@@ -146,6 +168,8 @@ type ClearCookiesOptions = Omit<IOSCookieStoreOptions, 'iosCookieStore'> & {
 Defaults to Foundation on iOS. `'both'` targets Foundation and default WebKit for [clearCookies](methods.md#clearcookies). Android clears only the selected profile.
 
 ### RemoveSessionCookiesOptions
+
+[JSDoc](jsdoc.md#removesessioncookiesoptions)
 
 ```ts
 type RemoveSessionCookiesOptions = AndroidProfileOptions & {
@@ -160,6 +184,8 @@ Defaults to **both** stores on iOS. Select a single store if needed. On Android,
 [TypeScript declarations and JSDoc](../../src/copyOptions.ts)
 
 ### CookieCopyOptions
+
+[JSDoc](jsdoc.md#cookiecopyoptions)
 
 [copyCookies](methods.md#copycookies) requires at least one route. The current platform runs its matching route. If omitted, it resolves with zero writes.
 
@@ -183,13 +209,19 @@ const routes = {
 
 ### IOSCookieCopyOptions
 
+[JSDoc](jsdoc.md#ioscookiecopyoptions)
+
 Set `from` and `to` to opposite [IOSCookieStore](#ioscookiestore) values, either `'foundation'` → `'webKit'` or the reverse. Optional `filter` accepts [CookieFilter](#cookiefilter) when no shared filter is present.
 
 ### AndroidCookieCopyOptions
 
+[JSDoc](jsdoc.md#androidcookiecopyoptions)
+
 Set `from` and `to` to distinct endpoints. Each accepts `'default'` or an [AndroidNamedCookieStore](#androidnamedcookiestore). At least one must be named. Optional `filter` accepts [CookieFilter](#cookiefilter) when no shared filter is present. See [copying cookies](../guides/copying-cookies.md).
 
 ### AndroidNamedCookieStore
+
+[JSDoc](jsdoc.md#androidnamedcookiestore)
 
 ```ts
 type AndroidNamedCookieStore = { profile: string };
@@ -198,6 +230,8 @@ type AndroidNamedCookieStore = { profile: string };
 A named copy endpoint. Use a non-blank profile name. Android reserves `"Default"`. To target the shared store, pass the literal `'default'` instead of an object.
 
 ### CookieCopyResult
+
+[JSDoc](jsdoc.md#cookiecopyresult)
 
 ```ts
 type CookieCopyResult = { copied: number };
@@ -211,6 +245,8 @@ Number of completed native writes, including replacements. A copy does not remov
 
 ### CookieChangeEvent
 
+[JSDoc](jsdoc.md#cookiechangeevent)
+
 ```ts
 type CookieChangeEvent = { iosCookieStore: IOSCookieStore };
 ```
@@ -219,6 +255,8 @@ An iOS invalidation identifying the changed store. Events may be coalesced. [Rea
 
 ### CookieChangeListener
 
+[JSDoc](jsdoc.md#cookiechangelistener)
+
 ```ts
 type CookieChangeListener = (event: CookieChangeEvent) => void;
 ```
@@ -226,6 +264,8 @@ type CookieChangeListener = (event: CookieChangeEvent) => void;
 Passed to [addCookieChangeListener](methods.md#addcookiechangelistener). The method returns a React Native `EventSubscription`. Call `remove()` during cleanup.
 
 ### DeleteAllProfilesResult
+
+[JSDoc](jsdoc.md#deleteallprofilesresult)
 
 ```ts
 type DeleteAllProfilesResult = {
@@ -237,6 +277,8 @@ type DeleteAllProfilesResult = {
 [deleteAllProfiles](methods.md#deleteallprofiles) reports accepted profile names in `deleted` and individual failures in `failed`. The default profile is excluded from both lists.
 
 ### ProfileDeletionFailure
+
+[JSDoc](jsdoc.md#profiledeletionfailure)
 
 ```ts
 type ProfileDeletionFailure = {
@@ -254,6 +296,8 @@ The profile name, failure code and diagnostic message for one unsuccessful delet
 
 ### CookieManagerError
 
+[JSDoc](jsdoc.md#cookiemanagererror)
+
 ```ts
 type CookieManagerError = Error & { readonly code: CookieManagerErrorCode };
 ```
@@ -261,6 +305,8 @@ type CookieManagerError = Error & { readonly code: CookieManagerErrorCode };
 Use [isCookieManagerError](errors.md#iscookiemanagererror) to narrow a caught value. Branch on `code`. Messages can change.
 
 ### CookieManagerErrorCode
+
+[JSDoc](jsdoc.md#cookiemanagererrorcode)
 
 ```ts
 type CookieManagerErrorCode =

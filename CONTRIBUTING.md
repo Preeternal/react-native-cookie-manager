@@ -144,6 +144,14 @@ For a public API change, update the TypeScript JSDoc and the matching [method](d
 
 Use relative Markdown links with the `.md` extension. Keep examples free of real credentials. Mark APIs that require a newer native build and link to the [changelog](CHANGELOG.md).
 
+### Sync the API reference
+
+1. Update JSDoc in `src/` and the hand-written reference. Use a level-three heading for each method or type. Link each section to `jsdoc.md#exportname` using the lowercase name.
+2. Run `yarn docs:sync`. It rebuilds the package and generates [published JSDoc](docs/api/jsdoc.md) from the public declarations. Fix any reported discrepancies and rerun the command. Review and commit the generated diff with the source changes.
+3. To reproduce CI without updating Markdown, run `yarn prepare` followed by `yarn check:docs`. Run `node --test scripts/check-docs.test.mjs` to test the checker.
+
+The check covers reference headings, JSDoc links, preferred signatures, type snippets, documented fields and error codes. The generated page includes all overloads and their comments. Review behavior, examples and platform limitations manually.
+
 ## Consumer compatibility
 
 Run `git fetch --tags`, `yarn prepare`, then `yarn check:consumers`.

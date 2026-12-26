@@ -8,13 +8,9 @@ import {
 } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import ts from 'typescript';
+import { hasFlag, moduleExports } from './typescript-api.mjs';
 
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).trim();
-
-function hasFlag(symbol, flag) {
-  // TypeScript SymbolFlags are a bit mask.
-  return Boolean(symbol.flags & flag); // eslint-disable-line no-bitwise
-}
 
 export function checkContract(previous, declarations, runtime) {
   const program = ts.createProgram([previous, declarations, runtime], {
@@ -47,21 +43,7 @@ export function checkContract(previous, declarations, runtime) {
       );
     }
   }
-  function symbols(path) {
-    const file = program.getSourceFile(path);
-    const moduleSymbol = file && checker.getSymbolAtLocation(file);
-    if (!moduleSymbol) throw new Error('Missing module ' + path);
-    return new Map(
-      checker
-        .getExportsOfModule(moduleSymbol)
-        .map((symbol) => [
-          symbol.name,
-          hasFlag(symbol, ts.SymbolFlags.Alias)
-            ? checker.getAliasedSymbol(symbol)
-            : symbol,
-        ])
-    );
-  }
+  const symbols = (path) => moduleExports(program, path);
   const current = symbols(declarations);
   const js = symbols(runtime);
   for (const [name, symbol] of current) {

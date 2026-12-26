@@ -73,6 +73,12 @@ jobs:
       - name: Build package
         run: yarn prepare
 
+      - name: Test documentation checks
+        run: node --test scripts/check-docs.test.mjs
+
+      - name: Check Markdown against published declarations
+        run: yarn check:docs
+
       - name: Test consumer compatibility checks
         run: node --test scripts/consumer-contract.test.mjs
 

@@ -4,6 +4,8 @@
 
 ## isCookieManagerError
 
+[JSDoc](jsdoc.md#iscookiemanagererror)
+
 `isCookieManagerError(error: unknown): error is CookieManagerError`
 
 Import this [type guard](../../src/errors.ts) by name. It narrows an unknown error to [CookieManagerError](types.md#cookiemanagererror) when its code is recognized and its message is a string.

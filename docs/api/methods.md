@@ -33,7 +33,7 @@ The named export [isCookieManagerError](errors.md#iscookiemanagererror) narrows 
 
 ### get
 
-**iOS and Android** · [`GetCookieOptions`](types.md#getcookieoptions) · [`Cookies`](types.md#cookies)
+[JSDoc](jsdoc.md#get) · **iOS and Android** · [`GetCookieOptions`](types.md#getcookieoptions) · [`Cookies`](types.md#cookies)
 
 `get(url: string, options?: GetCookieOptions): Promise<Cookies>`
 
@@ -46,7 +46,7 @@ const theme = cookies.theme?.value;
 
 ### getAsArray
 
-**iOS and Android** · [`GetCookieOptions`](types.md#getcookieoptions) · [`Cookie`](types.md#cookie)
+[JSDoc](jsdoc.md#getasarray) · **iOS and Android** · [`GetCookieOptions`](types.md#getcookieoptions) · [`Cookie`](types.md#cookie)
 
 `getAsArray(url: string, options?: GetCookieOptions): Promise<ReadonlyArray<Cookie>>`
 
@@ -62,7 +62,7 @@ const sessions = await CookieManager.getAsArray(url, {
 
 ### getCookieHeader
 
-**iOS and Android** · [`CookieReadOptions`](types.md#cookiereadoptions)
+[JSDoc](jsdoc.md#getcookieheader) · **iOS and Android** · [`CookieReadOptions`](types.md#cookiereadoptions)
 
 `getCookieHeader(url: string, options?: CookieReadOptions): Promise<string>`
 
@@ -76,7 +76,7 @@ const header = await CookieManager.getCookieHeader(url, {
 
 ### getAll
 
-**iOS only** · [`CookieReadOptions`](types.md#cookiereadoptions) · [`Cookies`](types.md#cookies)
+[JSDoc](jsdoc.md#getall) · **iOS only** · [`CookieReadOptions`](types.md#cookiereadoptions) · [`Cookies`](types.md#cookies)
 
 `getAll(options?: CookieReadOptions): Promise<Cookies>`
 
@@ -90,7 +90,7 @@ const preferences = await CookieManager.getAll({
 
 ### getAllAsArray
 
-**iOS only** · [`CookieReadOptions`](types.md#cookiereadoptions) · [`Cookie`](types.md#cookie)
+[JSDoc](jsdoc.md#getallasarray) · **iOS only** · [`CookieReadOptions`](types.md#cookiereadoptions) · [`Cookie`](types.md#cookie)
 
 `getAllAsArray(options?: CookieReadOptions): Promise<ReadonlyArray<Cookie>>`
 
@@ -107,7 +107,7 @@ const rows = await CookieManager.getAllAsArray({
 
 ### set
 
-**iOS and Android** · [`Cookie`](types.md#cookie) · [`SetCookieOptions`](types.md#setcookieoptions)
+[JSDoc](jsdoc.md#set) · **iOS and Android** · [`Cookie`](types.md#cookie) · [`SetCookieOptions`](types.md#setcookieoptions)
 
 `set(url: string, cookie: Cookie, options?: SetCookieOptions): Promise<boolean>`
 
@@ -124,7 +124,7 @@ const accepted = await CookieManager.set(url, {
 
 ### setMany
 
-**iOS and Android** · [`Cookie`](types.md#cookie) · [`SetCookieOptions`](types.md#setcookieoptions)
+[JSDoc](jsdoc.md#setmany) · **iOS and Android** · [`Cookie`](types.md#cookie) · [`SetCookieOptions`](types.md#setcookieoptions)
 
 ```text
 setMany(
@@ -145,7 +145,7 @@ await CookieManager.setMany(url, [
 
 ### copyCookies
 
-**iOS and Android · v7.2.0** · [`CookieCopyOptions`](types.md#cookiecopyoptions) · [`CookieCopyResult`](types.md#cookiecopyresult)
+[JSDoc](jsdoc.md#copycookies) · **iOS and Android · v7.2.0** · [`CookieCopyOptions`](types.md#cookiecopyoptions) · [`CookieCopyResult`](types.md#cookiecopyresult)
 
 `copyCookies(url: string, options: CookieCopyOptions): Promise<CookieCopyResult>`
 
@@ -182,7 +182,7 @@ await CookieManager.copyCookies(url, {
 
 ### setFromResponse
 
-**iOS and Android** · [`AndroidProfileOptions`](types.md#androidprofileoptions)
+[JSDoc](jsdoc.md#setfromresponse) · **iOS and Android** · [`AndroidProfileOptions`](types.md#androidprofileoptions)
 
 ```text
 setFromResponse(
@@ -205,7 +205,7 @@ const accepted = await CookieManager.setFromResponse(
 
 ### clearByName
 
-**iOS and Android** · [`IOSCookieStoreOptions`](types.md#ioscookiestoreoptions)
+[JSDoc](jsdoc.md#clearbyname) · **iOS and Android** · [`IOSCookieStoreOptions`](types.md#ioscookiestoreoptions)
 
 ```text
 clearByName(
@@ -223,7 +223,7 @@ const removed = await CookieManager.clearByName(url, 'theme');
 
 ### clearCookies
 
-**iOS and Android** · [`CookieFilter`](types.md#cookiefilter) · [`ClearCookiesOptions`](types.md#clearcookiesoptions)
+[JSDoc](jsdoc.md#clearcookies) · **iOS and Android** · [`CookieFilter`](types.md#cookiefilter) · [`ClearCookiesOptions`](types.md#clearcookiesoptions)
 
 ```text
 clearCookies(
@@ -247,7 +247,7 @@ await CookieManager.clearCookies(
 
 ### removeSessionCookies
 
-**iOS and Android** · [`RemoveSessionCookiesOptions`](types.md#removesessioncookiesoptions)
+[JSDoc](jsdoc.md#removesessioncookies) · **iOS and Android** · [`RemoveSessionCookiesOptions`](types.md#removesessioncookiesoptions)
 
 `removeSessionCookies(options?: RemoveSessionCookiesOptions): Promise<boolean>`
 
@@ -262,7 +262,7 @@ const removed = await CookieManager.removeSessionCookies({
 
 ### clearAll
 
-**iOS and Android** · [`IOSCookieStoreOptions`](types.md#ioscookiestoreoptions)
+[JSDoc](jsdoc.md#clearall) · **iOS and Android** · [`IOSCookieStoreOptions`](types.md#ioscookiestoreoptions)
 
 `clearAll(options?: IOSCookieStoreOptions): Promise<boolean>`
 
@@ -274,7 +274,7 @@ const result = await CookieManager.clearAll({ iosCookieStore: 'webKit' });
 
 ### clearAllStores
 
-**iOS and Android**
+[JSDoc](jsdoc.md#clearallstores) · **iOS and Android**
 
 `clearAllStores(): Promise<boolean>`
 
@@ -288,7 +288,7 @@ await CookieManager.clearAllStores();
 
 ### flush
 
-**Android · no-op on iOS** · [`AndroidProfileOptions`](types.md#androidprofileoptions)
+[JSDoc](jsdoc.md#flush) · **Android · no-op on iOS** · [`AndroidProfileOptions`](types.md#androidprofileoptions)
 
 `flush(options?: AndroidProfileOptions): Promise<void>`
 
@@ -300,7 +300,7 @@ await CookieManager.flush({ profile: 'work' });
 
 ### deleteProfile
 
-**Android only**
+[JSDoc](jsdoc.md#deleteprofile) · **Android only**
 
 `deleteProfile(profile: string): Promise<boolean>`
 
@@ -312,7 +312,7 @@ const accepted = await CookieManager.deleteProfile('work');
 
 ### deleteAllProfiles
 
-**Android only** · [`DeleteAllProfilesResult`](types.md#deleteallprofilesresult)
+[JSDoc](jsdoc.md#deleteallprofiles) · **Android only** · [`DeleteAllProfilesResult`](types.md#deleteallprofilesresult)
 
 `deleteAllProfiles(): Promise<DeleteAllProfilesResult>`
 
@@ -327,7 +327,7 @@ const retryNames = failed.map((item) => item.profile);
 
 ### addCookieChangeListener
 
-**iOS only** · [`CookieChangeListener`](types.md#cookiechangelistener)
+[JSDoc](jsdoc.md#addcookiechangelistener) · **iOS only** · [`CookieChangeListener`](types.md#cookiechangelistener)
 
 `addCookieChangeListener(listener: CookieChangeListener): EventSubscription`
 
@@ -347,7 +347,7 @@ subscription.remove();
 
 ### getFromResponse
 
-**iOS and Android · deprecated** · [`AndroidProfileOptions`](types.md#androidprofileoptions) · [`Cookies`](types.md#cookies)
+[JSDoc](jsdoc.md#getfromresponse) · **iOS and Android · deprecated** · [`AndroidProfileOptions`](types.md#androidprofileoptions) · [`Cookies`](types.md#cookies)
 
 `getFromResponse(url: string, options?: AndroidProfileOptions): Promise<Cookies>`
 

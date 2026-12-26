@@ -9,7 +9,18 @@ export type AndroidNamedCookieStore = {
 
 /** Copy between Foundation and the default persistent WebKit store. */
 export type IOSCookieCopyOptions = (
-  { from: 'foundation'; to: 'webKit' } | { from: 'webKit'; to: 'foundation' }
+  | {
+      /** Read cookies from native networking. */
+      from: 'foundation';
+      /** Write to the default persistent WebKit store. */
+      to: 'webKit';
+    }
+  | {
+      /** Read cookies from the default persistent WebKit store. */
+      from: 'webKit';
+      /** Write to native networking. */
+      to: 'foundation';
+    }
 ) & {
   /** Selects cookies on iOS only. Omit the top-level `filter` when using this field. */
   filter?: CookieFilter;
@@ -17,14 +28,36 @@ export type IOSCookieCopyOptions = (
 
 /** Copy between distinct WebView profiles. 'default' is shared with RN networking. */
 export type AndroidCookieCopyOptions = (
-  | { from: 'default'; to: AndroidNamedCookieStore }
-  | { from: AndroidNamedCookieStore; to: 'default' | AndroidNamedCookieStore }
+  | {
+      /** Read from the profile shared with native networking. */
+      from: 'default';
+      /** Write to a named profile. */
+      to: AndroidNamedCookieStore;
+    }
+  | {
+      /** Read from a named profile. */
+      from: AndroidNamedCookieStore;
+      /** Write to the default profile or another named profile. */
+      to: 'default' | AndroidNamedCookieStore;
+    }
 ) & {
   /** Selects cookies on Android only. Omit the top-level `filter` when using this field. */
   filter?: CookieFilter;
 };
 
-type CopyRoutes<I, A> = { ios: I; android?: A } | { android: A; ios?: I };
+type CopyRoutes<I, A> =
+  | {
+      /** Copy between iOS stores. */
+      ios: I;
+      /** Omit to skip Android. */
+      android?: A;
+    }
+  | {
+      /** Copy between Android profiles. */
+      android: A;
+      /** Omit to skip iOS. */
+      ios?: I;
+    };
 
 /**
  * Provide at least one platform. An omitted platform copies nothing.

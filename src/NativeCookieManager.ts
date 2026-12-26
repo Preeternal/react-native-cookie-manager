@@ -62,7 +62,7 @@ export type DeleteAllProfilesResult = {
 };
 
 /**
- * Restricts reads and cleanup to cookies matching all supplied fields.
+ * Restricts reads, copies and cleanup to cookies matching all supplied fields.
  * At least one field is required. On Android, attribute filters require
  * `GET_COOKIE_INFO`; reads filtered by name alone also work without it.
  * Android cleanup requires `GET_COOKIE_INFO` for every filter.

@@ -51,6 +51,7 @@ export type CookieReadOptions = IOSCookieStoreOptions & {
 
 export type { CookieFilter };
 
+/** Store selection, URL matching and filtering for get() and getAsArray(). */
 export type GetCookieOptions = IOSCookieStoreOptions & {
   /**
    * Specialized iOS WebKit mode: match cookies against the complete URL,
@@ -69,6 +70,7 @@ export type GetCookieOptions = IOSCookieStoreOptions & {
   filter?: CookieFilter;
 };
 
+/** Selects both iOS stores by default or one Android profile for session cleanup. */
 export type RemoveSessionCookiesOptions = AndroidProfileOptions & {
   /** iOS store selection; defaults to both stores. */
   iosCookieStore?: IOSCookieStore | 'both';
@@ -83,6 +85,7 @@ export type ClearCookiesOptions = Omit<
   iosCookieStore?: IOSCookieStore | 'both';
 };
 
+/** Store selection and input validation for set() and setMany(). */
 export type SetCookieOptions = IOSCookieStoreOptions & {
   /**
    * @deprecated This temporary v7 compatibility option will be removed in the
@@ -93,6 +96,7 @@ export type SetCookieOptions = IOSCookieStoreOptions & {
   validate?: boolean;
 };
 
+/** Receives the iOS store to reread after one or more cookie changes. */
 export type CookieChangeListener = (event: CookieChangeEvent) => void;
 
 let cookieChangeSubscriberCount = 0;

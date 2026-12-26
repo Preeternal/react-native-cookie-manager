@@ -24,6 +24,7 @@ Rebuild the native app before using the new APIs.
 
 ### Documentation
 
+- Linked the API reference to [published JSDoc](docs/api/jsdoc.md). CI checks it against the built TypeScript declarations.
 - Split the README into a quick start, task guides, platform notes and a [TypeScript API reference](docs/README.md#api-reference).
 
 ### Tests

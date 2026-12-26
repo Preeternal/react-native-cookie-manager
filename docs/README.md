@@ -23,6 +23,7 @@ This documentation tracks the repository. `copyCookies()` and `hostOnly` were ad
 
 - [Methods](api/methods.md) — signatures, results and examples for every operation
 - [Types](api/types.md) — cookie attributes, filters, options and events
+- [Published JSDoc](api/jsdoc.md) — exact declarations, overloads and editor comments
 - [Validation](api/validation.md) — rules for structured writes and raw headers
 - [Errors](api/errors.md) — stable codes and recovery
 
