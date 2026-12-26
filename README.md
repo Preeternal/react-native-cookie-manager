@@ -604,10 +604,12 @@ On Android, metadata is populated when the device's Android System WebView provi
 
 ### Android incognito and authenticated requests
 
-> [!WARNING]
-> On Android, an unprofiled `react-native-webview` with `incognito` can clear the default cookie store, including cookies used by React Native Fetch/Axios. Avoid unprofiled `incognito` when native requests depend on those cookies. See [react-native-webview#3988](https://github.com/react-native-webview/react-native-webview/issues/3988).
+On Android, `incognito` clears cookies in the WebView's active profile when it mounts. Without a profile, this can sign users out of other WebViews and React Native Fetch/Axios sessions that use the default store.
 
-Named profiles can isolate WebView cookies from unprofiled incognito cleanup when `MULTI_PROFILE` is supported and the profile is successfully assigned. They do not protect default-store cookies used by Fetch/Axios. For a shared session, keep the default profile and avoid unprofiled `incognito`. Also avoid `incognito` on a named profile whose cookies must survive. On unsupported providers, `react-native-webview` may fall back to default; CookieManager rejects explicit profiles with `not_supported`.
+For a separate session, use a dedicated [WebView profile](https://github.com/react-native-webview/react-native-webview/blob/v17.1.0/docs/Reference.md#profile) (`react-native-webview` 17.1.0+). Named profiles persist across launches. If you [copy session cookies](#copy-cookies-between-stores) into a profile before mounting the WebView, omit `incognito` so those cookies survive.
+
+> [!WARNING]
+> If the device lacks `MULTI_PROFILE` or profile binding fails, WebView falls back to the default profile. Avoid `incognito` when clearing default cookies would be unacceptable.
 
 ### AndroidX WebKit version
 
