@@ -11,7 +11,7 @@ export type AndroidNamedCookieStore = {
 export type IOSCookieCopyOptions = (
   { from: 'foundation'; to: 'webKit' } | { from: 'webKit'; to: 'foundation' }
 ) & {
-  /** Only use a local filter when there is no shared filter. */
+  /** Selects cookies on iOS only. Omit the top-level `filter` when using this field. */
   filter?: CookieFilter;
 };
 
@@ -20,7 +20,7 @@ export type AndroidCookieCopyOptions = (
   | { from: 'default'; to: AndroidNamedCookieStore }
   | { from: AndroidNamedCookieStore; to: 'default' | AndroidNamedCookieStore }
 ) & {
-  /** Only use a local filter when there is no shared filter. */
+  /** Selects cookies on Android only. Omit the top-level `filter` when using this field. */
   filter?: CookieFilter;
 };
 
@@ -28,7 +28,8 @@ type CopyRoutes<I, A> = { ios: I; android?: A } | { android: A; ios?: I };
 
 /**
  * Provide at least one platform. An omitted platform copies nothing.
- * Choose a shared filter or specify filters inside individual platforms.
+ * Use a top-level `filter` for all platforms or set `ios.filter` and
+ * `android.filter` independently. These forms are mutually exclusive.
  * Each unfiltered route copies every cookie matching the URL.
  */
 export type CookieCopyOptions =

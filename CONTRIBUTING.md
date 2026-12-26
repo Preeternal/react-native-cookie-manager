@@ -10,7 +10,7 @@ This project is a monorepo managed using [Yarn workspaces](https://yarnpkg.com/f
 
 - The library package in the root directory.
 - A single example app in the `example/` directory, supporting CocoaPods and
-  React Native 0.88.1 SwiftPM builds on iOS.
+  React Native 0.88.2 SwiftPM builds on iOS.
 
 To get started with the project, make sure you have the correct version of [Node.js](https://nodejs.org/) installed. See the [`.nvmrc`](./.nvmrc) file for the version used in this project.
 
@@ -135,6 +135,14 @@ When you're sending a pull request:
 - Review the documentation to make sure it looks good.
 - Follow the pull request template when opening a pull request.
 - For pull requests that change the API or implementation, discuss with maintainers first by opening an issue.
+
+## Documentation
+
+Start at the [documentation index](docs/README.md). Keep the root README focused on installation, a first working example and links to common tasks. Add workflows to `docs/guides/` and native limitations to `docs/platforms/`.
+
+For a public API change, update the TypeScript JSDoc and the matching [method](docs/api/methods.md), [type](docs/api/types.md) or [error](docs/api/errors.md) reference together. Use the exact exported name as the section heading so existing links keep working. Check the generated declarations after `yarn prepare`, including optional arguments, platform defaults, return values and deprecations.
+
+Use relative Markdown links with the `.md` extension. Keep examples free of real credentials. Mark APIs that require a newer native build and link to the [changelog](CHANGELOG.md).
 
 ## Consumer compatibility
 

@@ -992,8 +992,10 @@ const CookieManager = {
    * source cookies never trigger deletions.
    *
    * @param url HTTP(S) URL used to select cookies by host, path and Secure.
-   * @param options Supply ios, android or both. Use a shared filter or
-   * platform filters, never both. Omit filters to copy all URL matches.
+   * @param options Supply ios, android or both. Use either a top-level
+   * `filter` for all configured platforms or separate `ios.filter` and
+   * `android.filter` fields. With only `ios.filter`, a configured Android
+   * route copies all URL matches, including HttpOnly cookies.
    * Android requires MULTI_PROFILE and GET_COOKIE_INFO. Named profiles are
    * created on first access. Copying to 'default' affects RN networking.
    * iOS uses Foundation and the default persistent WebKit store.
@@ -1003,11 +1005,24 @@ const CookieManager = {
    * routes or filters, `not_supported` for unsupported providers or detected
    * partitioned cookies. Avoid copying CHIPS because stores may omit partition
    * metadata. On `storage_error`, earlier writes may remain in the destination.
-   * @example
+   * @example One shared filter
    * await CookieManager.copyCookies('https://example.com/account', {
    *   ios: { from: 'foundation', to: 'webKit' },
    *   android: { from: 'default', to: { profile: 'work' } },
    *   filter: { name: 'session', secure: true },
+   * });
+   * @example Different filters by platform
+   * await CookieManager.copyCookies(url, {
+   *   ios: {
+   *     from: 'foundation',
+   *     to: 'webKit',
+   *     filter: { name: 'ios_session', secure: true },
+   *   },
+   *   android: {
+   *     from: 'default',
+   *     to: { profile: 'work' },
+   *     filter: { name: 'android_session', secure: true },
+   *   },
    * });
    */
   async copyCookies(

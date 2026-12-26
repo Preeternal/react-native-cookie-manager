@@ -22,6 +22,10 @@ Rebuild the native app before using the new APIs.
 - Fixed CocoaPods Git source resolution by using the `v<version>` tag format
   used by the project's releases.
 
+### Documentation
+
+- Split the README into a quick start, task guides, platform notes and a [TypeScript API reference](docs/README.md#api-reference).
+
 ### Tests
 
 - Covered cross-store copies, cookie scope and Android response writes.
