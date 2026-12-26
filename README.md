@@ -43,7 +43,7 @@ const accepted = await CookieManager.set(url, {
 
 if (accepted) {
   const cookies = await CookieManager.get(url);
-  const theme = cookies.theme?.value; // 'dark'
+  const theme = cookies.theme?.value; // Expected: 'dark'
 }
 ```
 

@@ -1,6 +1,6 @@
 # Releases
 
-## v7.2.0 (Unreleased) — Cross-store cookie copying and scope filtering
+## v7.2.0 — Cross-store cookie copying and scope filtering
 
 Rebuild the native app before using the new APIs.
 
